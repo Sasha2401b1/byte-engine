@@ -1,3 +1,5 @@
+import { reconcile } from './merge.ts'
+import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import type { PoolClient } from 'pg'
 import { checkTimetable, lockTimetable } from './calendar.ts'
@@ -30,6 +32,12 @@ export const plan = z
 const target = z.object({ load: id, rev: z.number().int().nonnegative() })
 const time = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/)
 const command = z.discriminatedUnion('op', [
+  target.extend({
+    op: z.literal('sync'),
+    rows: plan,
+    seen: z.number().int().optional(),
+    chosen: z.record(z.string().max(40), z.enum(['mine', 'latest'])).default({}),
+  }),
   target.extend({ op: z.literal('save'), rows: plan }),
   target.extend({ op: z.literal('restore'), revision: id }),
   target.extend({ op: z.literal('archive'), archived: z.boolean() }),
@@ -127,6 +135,25 @@ async function distribute(c: PoolClient, l: any, from: string) {
 export async function change(c: PoolClient, a: Actor, input: unknown) {
   const d = command.parse(input)
   const l = await editable(c, a, d.load)
+  if (d.op === 'sync') {
+    if (l.archived || d.rev > l.rev) throw new Problem(409, 'План недоступен для синхронизации')
+    const base = d.rev
+      ? plan.parse(
+          (
+            await one(c, 'SELECT content FROM plan_versions WHERE load=$1 AND revision=$2', [
+              d.load,
+              d.rev,
+            ])
+          ).content,
+        )
+      : []
+    const latest = plan.parse(l.lessons)
+    const { rows, conflicts } = reconcile(base, d.rows, latest, d.seen === l.rev ? d.chosen : {})
+    if (conflicts.length) return { conflicts, seen: l.rev }
+    if (isDeepStrictEqual(rows, latest)) return { ok: true, rev: l.rev }
+    await version(c, a, l, plan.parse(rows), d.rev === l.rev ? 'Правка' : 'Объединение правок')
+    return { ok: true, rev: l.rev + 1 }
+  }
   checkRevision(l, d.rev)
   if (l.archived && d.op !== 'archive') throw new Problem(409, 'Сначала восстановите план из архива')
   switch (d.op) {

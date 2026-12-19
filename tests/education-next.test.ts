@@ -145,3 +145,41 @@ test('Переименование, архив, выпуск, сроки и от
   await structure({ ...p, op: 'periodEdit', period: 1, remove: true })
   assert.equal((await ctx.db.query('SELECT FROM school_periods')).rowCount, 0)
 })
+
+test('Два преподавателя объединяют независимые правки и разрешают конфликт одной темы', async (t) => {
+  const { ctx, admin, structure, workload, editor } = await group(t)
+  await structure(workload)
+  const sync = async (user: typeof editor, rev: number, fields: object, extra = {}) =>
+    (
+      await ctx.request(
+        '/cabinet/plan',
+        'POST',
+        {
+          op: 'sync',
+          load: 1,
+          rev,
+          rows: [{ number: 1, title: 'План', hours: 1, ...fields }],
+          ...extra,
+        },
+        user,
+      )
+    ).json()
+  await sync(admin, 0, {})
+  await sync(admin, 1, { homework: 'Пример' })
+  assert.equal((await sync(editor, 1, { note: 'Уточнить' })).rev, 3)
+  assert.equal((await sync(editor, 1, { note: 'Уточнить' })).rev, 3)
+  const current = (await ctx.db.query('SELECT content FROM plan_versions WHERE revision=3')).rows[0]
+    .content[0]
+  assert.equal(current.homework, 'Пример')
+  assert.equal(current.note, 'Уточнить')
+  const conflict = await sync(editor, 1, { note: 'Вариант' })
+  assert.equal(conflict.conflicts[0].key, '1.note')
+  assert.equal(
+    (await sync(editor, 1, { note: 'Вариант' }, { seen: 3, chosen: { '1.note': 'mine' } })).rev,
+    4,
+  )
+  assert.equal(
+    (await sync(editor, 1, { note: 'Другое' }, { seen: 3, chosen: { '1.note': 'mine' } })).seen,
+    4,
+  )
+})

@@ -273,7 +273,7 @@ if ($('plan')) {
       const next = rows.filter((x) => x.number !== editing)
       if (!remove) next.push(data())
       next.sort((a, b) => a.number - b.number)
-      await plan({ op: 'save', rows: next })
+      await synchronize({ load, rev, rows: next })
       sessionStorage.removeItem(draft)
       location.reload()
     }
@@ -411,5 +411,59 @@ function setupImport(load, preview) {
         location.reload()
       },
     )
+  }
+}
+
+async function synchronize(request) {
+  let seen,
+    chosen = {}
+  const names = {
+    row: 'Весь урок',
+    title: 'Тема',
+    hours: 'Часы',
+    section: 'Раздел',
+    homework: 'Домашнее задание',
+    note: 'Примечание',
+    open: 'Видимость',
+    materials: 'Материалы',
+    actual: 'Фактическая дата',
+    date: 'Плановая дата',
+    type: 'Тип урока',
+    files: 'Закрытые файлы',
+  }
+  while (true) {
+    const result = await post('/cabinet/plan', { ...request, op: 'sync', seen, chosen })
+    if (result.ok) return result
+    seen = result.seen
+    chosen = {}
+    for (const conflict of result.conflicts) {
+      const dialog = element('dialog', '')
+      const choice = (value) =>
+        value === null
+          ? 'Удалён'
+          : typeof value === 'boolean'
+            ? value
+              ? 'Да'
+              : 'Нет'
+            : typeof value === 'object'
+              ? JSON.stringify(value)
+              : String(value)
+      const answer = await new Promise((resolve) => {
+        dialog.append(
+          element('h3', 'Урок №' + conflict.number + ' · ' + names[conflict.field]),
+          element('p', 'Ваша правка · ' + choice(conflict.mine)),
+          element('p', 'В базе · ' + choice(conflict.latest)),
+          button('Оставить мою', () => resolve('mine')),
+          button('Взять из базы', () => resolve('latest')),
+          button('Отложить', () => resolve(null)),
+        )
+        dialog.oncancel = () => resolve(null)
+        document.body.append(dialog)
+        dialog.showModal()
+      })
+      dialog.remove()
+      if (!answer) throw Error('Объединение отложено. Изменения не отправлены.')
+      chosen[conflict.key] = answer
+    }
   }
 }
