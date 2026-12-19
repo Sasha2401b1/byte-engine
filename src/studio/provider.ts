@@ -1,3 +1,4 @@
+import * as review from './review.ts'
 import { z } from 'zod'
 import sharp from 'sharp'
 import { Problem } from '../core/config.ts'
@@ -70,6 +71,29 @@ export async function models() {
 }
 export function context(p: Project, t: Task, settings: unknown) {
   const options = prefs.parse(settings ?? {})
+  if (t.review) {
+    if (t.kind !== 'chat' || p.scope !== 'issue' || t.dialog || t.page)
+      throw new Problem(400, 'Выберите выпуск для проверки')
+    const rows = review.sources(p, t.omit)
+    const result = {
+      instructions: review.instructions,
+      prompt: JSON.stringify(
+        { issue: p.number, sources: rows.map(({ label, text }, i) => ({ id: i + 1, label, text })) },
+        null,
+        2,
+      ),
+      images: [] as string[],
+      mask: '',
+      references: [],
+      excluded: {
+        images: [],
+        messages: [],
+        facts: [],
+        summaries: !rows.some((x) => x.kind === 'summary'),
+      },
+    }
+    return finish(result, t, options)
+  }
   const page = p.pages.find((a) => a.id === t.page)
   const chat = p.chats.find((a) => a.id === t.dialog)
   if ((t.page && !page) || (t.dialog && !chat) || (chat?.page && chat.page !== t.page))
@@ -117,11 +141,6 @@ export function context(p: Project, t: Task, settings: unknown) {
   ]
     .filter(Boolean)
     .join('\n')
-  if (
-    prompt.length > 80000 ||
-    /sk-(?:proj-)?[a-zA-Z0-9_-]{20,}|-----BEGIN .*PRIVATE KEY-----/.test(instructions + prompt)
-  )
-    throw new Problem(400, 'Сократите запрос и уберите секреты')
   const result = {
     instructions,
     prompt,
@@ -135,6 +154,19 @@ export function context(p: Project, t: Task, settings: unknown) {
     },
     references: refs.map((r) => ({ name: r!.name, version: r!.version })),
   }
+  return finish(result, t, options)
+}
+function finish<T extends { instructions: string; prompt: string; images: string[] }>(
+  result: T,
+  t: Task,
+  options: z.infer<typeof prefs>,
+) {
+  const { instructions, prompt } = result
+  if (
+    prompt.length > 80000 ||
+    /sk-(?:proj-)?[a-zA-Z0-9_-]{20,}|-----BEGIN .*PRIVATE KEY-----/.test(instructions + prompt)
+  )
+    throw new Problem(400, 'Сократите запрос до 80 000 знаков и уберите секреты')
   const key = t.kind === 'image' ? [t.model, t.quality, t.size].join('/') : t.model
   const rate = options.tariffs.find((r) => r.key === key)
   const estimate = rate
@@ -197,7 +229,7 @@ async function stream(s: Storage, t: Task, response: Response) {
       if (Date.now() - last > 250) {
         await s.db.query("UPDATE studio_jobs SET result=$2 WHERE id=$1 AND status='running'", [
           t.id,
-          { text, id, model },
+          { text: t.review ? undefined : text, id, model },
         ])
         last = Date.now()
       }
@@ -232,6 +264,7 @@ export const generate: Handler = async (s, p, t, signal) => {
       model: t.model,
       instructions: c.instructions,
       input: [{ role: 'user', content }],
+      ...(t.review ? { text: { format: review.format } } : {}),
       stream: true,
       store: false,
       max_output_tokens: 3000,
@@ -239,6 +272,9 @@ export const generate: Handler = async (s, p, t, signal) => {
     const result = await stream(s, t, r)
     return {
       ...result,
+      ...(t.review
+        ? { text: undefined, review: review.report(review.sources(p, t.omit), result.text) }
+        : {}),
       calculated: calculate(c.rate, c.images.length, result.usage),
       sources: c.images,
       references: c.references,

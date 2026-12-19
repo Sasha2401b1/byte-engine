@@ -1345,26 +1345,40 @@ function drawJobs() {
     cancelled: 'Остановлено',
     done: 'Готово',
   }
+  const latest = jobs.find((j) => j.review)
+  $('reviewStatus').replaceChildren()
+  if (latest) {
+    $('reviewStatus').append(
+      el('p', 'Проверка v' + latest.rev + ' · ' + states[latest.status] + ' ' + (latest.error || '')),
+    )
+    if (latest.result?.review) $('reviewStatus').append(btn('Открыть отчёт', () => openReview(latest)))
+  }
   $('pending').replaceChildren()
   $('jobs').replaceChildren(
     ...jobs.map((j) => {
       const a = el(
         'article',
-        { chat: 'Ответ', build: 'Сборка', image: 'Рисунок', sync: 'Копия', restore: 'Восстановление' }[
-          j.kind
-        ] +
+        (j.review
+          ? 'Проверка сценария'
+          : {
+              chat: 'Ответ',
+              build: 'Сборка',
+              image: 'Рисунок',
+              sync: 'Копия',
+              restore: 'Восстановление',
+            }[j.kind]) +
           ' v' +
           j.rev +
           ' · ' +
           states[j.status],
       )
       a.append(el('p', new Date(j.updated).toLocaleString('ru') + ' ' + (j.error || '')))
+      if (j.result?.review) a.append(btn('Открыть отчёт', () => openReview(j)))
       if (j.result?.calculated != null)
         a.append(
           el(
             'p',
-            'Страница ' +
-              (p.pages.findIndex((page) => page.id === j.page) + 1) +
+            (j.review ? 'Выпуск' : 'Страница ' + (p.pages.findIndex((page) => page.id === j.page) + 1)) +
               ' · по usage $' +
               j.result.calculated,
           ),
@@ -1754,3 +1768,204 @@ on('batch', async () => {
     }),
   )
 })
+
+on('review', async (e) => {
+  if (p.scope !== 'issue') throw Error('Сначала откройте выпуск')
+  e.target.disabled = true
+  try {
+    await maskSave
+    await flush()
+    await previewReview({
+      id: uid(),
+      kind: 'chat',
+      review: true,
+      project: record.id,
+      rev: record.rev,
+      model: dialog.model || prefs.chatModel || undefined,
+      omit: [],
+    })
+  } finally {
+    e.target.disabled = false
+  }
+})
+async function previewReview(t) {
+  const c = await api('context', t)
+  const filter = el('details')
+  filter.append(el('summary', 'Убрать факты или эталоны из этой проверки'))
+  const skip = new Set(t.omit)
+  for (const entry of [
+    ...p.facts.filter((f) => f.active && !f.secret && f.from <= p.number),
+    ...p.refs.filter((r) => r.approved),
+  ]) {
+    filter.append(
+      field(
+        entry.name || entry.text,
+        !skip.has(entry.id),
+        (v) => (v ? skip.delete(entry.id) : skip.add(entry.id)),
+        'checkbox',
+      ),
+    )
+  }
+  const controls = el('div')
+  const refresh = async () => previewReview({ ...t, omit: [...skip] })
+  filter.onchange = () => {
+    controls.hidden = true
+  }
+  filter.append(btn('Обновить предпросмотр', refresh))
+  const preview = el('details')
+  preview.append(
+    el('summary', 'Что увидит модель · ' + c.prompt.length + ' знаков'),
+    el('pre', c.instructions + '\n' + c.prompt),
+  )
+  const info = el(
+    'p',
+    'Выпуск ' +
+      p.number +
+      ' · v' +
+      t.rev +
+      ' · ' +
+      (t.model || 'Модель чата не выбрана') +
+      ' · ' +
+      (c.estimate === null ? 'Тариф не задан' : 'Оценка $' + c.estimate),
+  )
+  t.reserve ??= prefs.run || 0
+  if (config.ai && t.model) {
+    controls.append(
+      field('Резерв проверки, USD', t.reserve, (v) => (t.reserve = v), 'number'),
+      btn('Подтвердить платную проверку', async (e) => {
+        if (!t.reserve || t.reserve < c.estimate) throw Error('Проверьте резерв')
+        if (record.id !== t.project || dirty || record.rev !== t.rev)
+          throw Error('Выпуск изменился. Откройте проверку заново')
+        e.target.disabled = true
+        try {
+          await api('jobs', { ...t, signature: c.signature })
+          close()
+          await poll()
+        } finally {
+          e.target.disabled = false
+        }
+      }),
+    )
+  } else controls.append(el('p', 'Включите OpenAI, выберите модель чата и задайте лимиты в настройках.'))
+  modal(
+    'Проверить сценарий',
+    info,
+    el(
+      'p',
+      'Один текстовый запрос. Чаты и рисунки не отправляются. Результат появится на вкладке «Выпуск».',
+    ),
+    ...(c.excluded.summaries
+      ? [el('small', 'Сводка не включена. Проверьте её утверждение и исключённые факты.')]
+      : []),
+    filter,
+    preview,
+    controls,
+  )
+}
+async function openReview(job) {
+  await flush()
+  const report = job.result.review
+  const stale = job.rev !== record.rev
+  const list = el('div')
+  if (stale) list.append(el('p', 'Выпуск изменился. Для правок запустите новую проверку.'))
+  if (report.error) list.append(el('p', report.error))
+  else if (report.unverified)
+    list.append(
+      el(
+        'p',
+        'Не удалось подтвердить ссылки и цитаты у ' +
+          report.unverified +
+          ' замечаний. Они скрыты. Проверьте сценарий вручную.',
+      ),
+    )
+  else if (!report.findings.length)
+    list.append(el('p', 'Модель не нашла противоречий в переданном тексте.'))
+  report.findings.forEach((f, i) => {
+    const row = el('article')
+    row.append(
+      el('h2', f.label),
+      el('p', '«' + f.quote + '»'),
+      el('strong', f.against),
+      el('p', '«' + f.evidence + '»'),
+      el('p', f.reason),
+      el('p', 'Возможная правка · ' + f.replacement),
+      el('p', 'Связующая сцена · ' + f.bridge),
+    )
+    const decide = async (decision) => {
+      await api('review/' + job.id, { index: i, decision })
+      f.decision = decision
+      await openReview(job)
+    }
+    if (['keep', 'exception'].includes(f.decision)) {
+      row.append(
+        el(
+          'p',
+          f.decision === 'keep' ? 'Оставлено без изменений' : 'Исключение только для этой проверки',
+        ),
+        btn('Вернуть замечание', () => decide('open')),
+      )
+    } else if (!stale) {
+      const page = f.page ? p.pages[f.page - 1] : undefined
+      if (page)
+        row.append(
+          btn('Открыть страницу', () => {
+            close()
+            go(f.page - 1)
+          }),
+        )
+      row.append(
+        btn('Исправить текст', () => editFinding(job, f, false)),
+        btn('Добавить сцену', () => editFinding(job, f, true)),
+      )
+      const source = p.facts.find((x) => x.id === f.fact)
+      if (source) row.append(btn('Изменить факт', () => fact('', source.source, source)))
+      row.append(
+        btn('Разовое исключение', () => decide('exception')),
+        btn('Оставить как есть', () => decide('keep')),
+      )
+    }
+    list.append(row)
+  })
+  modal(
+    'Проверка сценария · v' + job.rev,
+    el(
+      'small',
+      job.result.model + ' · Решения принимаете вы. После изменения текста повторите проверку.',
+    ),
+    list,
+  )
+}
+function editFinding(job, f, bridge) {
+  const page = f.page ? p.pages[f.page - 1] : undefined
+  const target = f.kind === 'layer' ? page.layers[f.layer - 1] : page || p
+  const key = f.kind === 'layer' ? 'text' : f.kind === 'plan' ? 'plan' : 'script'
+  const original = target[key]
+  const at = original.indexOf(f.quote)
+  const unique = at >= 0 && at === original.lastIndexOf(f.quote)
+  let value = unique
+    ? original.replace(f.quote, () => (bridge ? f.bridge + '\n' + f.quote : f.replacement))
+    : original
+  const area = field('Новая редакция', value, (v) => (value = v), 'area')
+  area.querySelector('textarea').rows = 9
+  modal(
+    f.label + ' · v' + job.rev,
+    el('pre', original),
+    el('p', bridge ? f.bridge : f.replacement),
+    ...(!unique ? [el('p', 'Цитата неоднозначна. Внесите правку вручную.')] : []),
+    area,
+    btn('Применить как новую версию', async () => {
+      if (record.rev !== job.rev || dirty || target[key] !== original) throw Error('Сценарий изменился')
+      if (!value.trim() || value === original || value.length > (key === 'text' ? 1200 : 12000))
+        throw Error('Проверьте изменения и длину текста')
+      snapshot()
+      target[key] = value
+      if (page) page.approved = false
+      p.scriptApproved = false
+      change()
+      close()
+      draw()
+      await flush()
+    }),
+    btn('Назад к отчёту', () => openReview(job)),
+  )
+}

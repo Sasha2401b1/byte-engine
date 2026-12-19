@@ -304,3 +304,94 @@ test('OpenAI доступен владельцу, проверка запраш�
     !JSON.stringify((await ctx.db.query('SELECT prefs FROM studio_preferences')).rows).includes(key),
   )
 })
+
+test('Проверка сценария изолирует контекст и отклоняет неподтверждённые цитаты', async () => {
+  const { sources, report } = await import('../src/studio/review.ts')
+  const fact = {
+    scope: 'series',
+    from: 1,
+    active: true,
+    secret: false,
+    source: 'Редактор',
+    at: new Date().toISOString(),
+  }
+  const p = project.parse({
+    name: 'Дверь',
+    series: 'Берег',
+    story: 'Тайник',
+    number: 4,
+    subject: 'it',
+    grade: 5,
+    pages: [
+      {
+        id: randomUUID(),
+        script: 'Лина вошла.',
+        layers: [{ text: 'Ключ у меня', type: 'text', x: 10, y: 15, w: 100, h: 50 }],
+      },
+    ],
+    chats: [
+      {
+        id: randomUUID(),
+        name: 'Тема',
+        messages: [{ id: randomUUID(), role: 'user', text: 'Личная переписка' }],
+      },
+    ],
+    facts: [
+      { ...fact, id: randomUUID(), text: 'Ключ потерян' },
+      { ...fact, id: randomUUID(), text: 'Развязка', secret: true },
+      { ...fact, id: randomUUID(), text: 'Будущее', from: 5 },
+      { ...fact, id: randomUUID(), text: 'Ошибка', active: false },
+    ],
+    confirmed: true,
+    previous: 'Устаревшая сводка',
+    refs: [
+      {
+        id: randomUUID(),
+        type: 'Герой',
+        version: 2,
+        name: 'Лина',
+        details: 'Синий шарф',
+        images: ['a'.repeat(64)],
+        approved: true,
+      },
+    ],
+  })
+  const task = request.parse({
+    kind: 'chat',
+    review: true,
+    id: randomUUID(),
+    project: randomUUID(),
+    rev: 1,
+    model: 'fake',
+  })
+  const result = context(p, task, {})
+  assert.match(result.prompt, /Ключ потерян/)
+  assert.match(result.prompt, /Синий шарф/)
+  assert.doesNotMatch(result.prompt, /Развязка|Устаревшая|Личная|Будущее|Ошибка/)
+  assert.deepEqual(result.images, [])
+  const filtered = context(p, { ...task, omit: [p.facts[0].id, p.refs[0].id] }, {})
+  assert.doesNotMatch(filtered.prompt, /Ключ потерян|Синий шарф/)
+  assert.notEqual(result.signature, filtered.signature)
+  const finding = {
+    target: 2,
+    quote: 'Ключ у меня',
+    source: 3,
+    evidence: 'Ключ потерян',
+    reason: 'Ключ не найден',
+    replacement: 'Ищу ключ',
+    bridge: 'Лина нашла ключ',
+  }
+  const rows = sources(p, [])
+  const checked = report(
+    rows,
+    JSON.stringify({
+      findings: [finding, { ...finding, quote: 'Придуманная цитата' }, { ...finding, source: 123 }],
+    }),
+  )
+  assert.equal(checked.unverified, 2)
+  assert.equal(checked.findings.length, 1)
+  assert.equal(checked.findings[0].layer, 1)
+  assert.equal(checked.findings[0].fact, p.facts[0].id)
+  assert.ok(report(rows, '{}').error)
+  assert.throws(() => context({ ...p, script: 'x'.repeat(80001) }, task, {}))
+})

@@ -195,11 +195,24 @@ export class Studio implements Module {
       async (req) =>
         (
           await db.query(
-            "SELECT id,kind,status,rev,result,error,reserved,updated,payload->>'page' page,payload->>'dialog' dialog FROM studio_jobs WHERE project=$1 AND owner_id=$2 ORDER BY created DESC LIMIT 150",
+            "SELECT id,kind,status,rev,result,error,reserved,updated,payload->'review' review,payload->>'page' page,payload->>'dialog' dialog FROM studio_jobs WHERE project=$1 AND owner_id=$2 ORDER BY created DESC LIMIT 150",
             [id(req.params), req.actor!.id],
           )
         ).rows,
     )
+    app.post(prefix + '/review/:id', async (req) => {
+      const { index, decision } = z
+        .object({ index: z.int().min(0).max(7), decision: z.enum(['exception', 'keep', 'open']) })
+        .parse(req.body)
+      const path = ['review', 'findings', String(index)]
+      const changed = await db.query(
+        `UPDATE studio_jobs SET result=jsonb_set(result,$3::text[],to_jsonb($4::text))
+        WHERE owner_id=$1 AND id=$2 AND status='done' AND payload->>'review'='true' AND result #> $5::text[] IS NOT NULL`,
+        [req.actor!.id, id(req.params), [...path, 'decision'], decision, path],
+      )
+      if (!changed.rowCount) throw new Problem(404, 'Замечание не найдено')
+      return { decision }
+    })
     app.post(prefix + '/stop/:id', async (req) => {
       const job = id(req.params)
       const result = await db.query(

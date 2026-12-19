@@ -9,6 +9,7 @@ export const request = z.object({
   project: z.uuid(),
   rev: z.int().positive(),
   kind: z.enum(['build', 'image', 'chat', 'sync', 'restore']),
+  review: z.boolean().optional(),
   page: z.uuid().optional(),
   dialog: z.uuid().optional(),
   prompt: z.string().max(8000).default(''),
@@ -92,6 +93,8 @@ export class Queue {
         !row.body.pages.some((page: { id: string }) => page.id === t.page))
     )
       throw new Problem(409, 'Утвердите сценарий и проверьте страницы')
+    if (t.review && (t.kind !== 'chat' || t.dialog || t.page))
+      throw new Problem(400, 'Проверка выполняется отдельно от диалога')
     if (!this.handlers[t.kind]) throw new Problem(503, 'Сервис не подключён')
     if (
       t.kind === 'build' &&

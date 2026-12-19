@@ -148,3 +148,116 @@ test('Настройки OpenAI на смартфоне без платного 
   await page.waitForSelector('#key:text("Генерация выключена")')
   assert.equal(http.mock.calls.length, 1)
 })
+
+test('Проверка сценария на телефоне. Исключение, отмена и явное применение сцены', async (t) => {
+  const before = process.env.OPENAI_API_KEY
+  process.env.OPENAI_API_KEY = crypto.randomUUID()
+  t.after(() => {
+    if (before === undefined) delete process.env.OPENAI_API_KEY
+    else process.env.OPENAI_API_KEY = before
+  })
+  const ctx = await setup(t, true)
+  const { project } = await import('../src/studio/model.ts')
+  const body = project.parse({
+    name: 'Дверь',
+    series: 'Берег',
+    story: 'Тайник',
+    number: 4,
+    subject: 'it',
+    grade: 5,
+    script: 'Встреча в башне',
+    scriptApproved: true,
+    pages: Array.from({ length: 17 }, (_, i) => ({
+      id: crypto.randomUUID(),
+      approved: true,
+      script: i === 16 ? 'Лина открывает дверь ключом.' : '',
+    })),
+    facts: [
+      {
+        id: crypto.randomUUID(),
+        text: 'Лина потеряла ключ.',
+        active: true,
+        secret: false,
+        scope: 'story',
+        from: 3,
+        at: new Date().toISOString(),
+        source: 'Выпуск 3',
+      },
+    ],
+  })
+  await ctx.db.query('INSERT INTO studio_projects(owner_id,body) VALUES(1,$1)', [body])
+  await ctx.db.query('INSERT INTO studio_preferences(owner_id,prefs) VALUES(1,$1)', [
+    { enabled: true, run: 1, issue: 1, month: 1, chatModel: 'gpt-test' },
+  ])
+  const http = t.mock.method(globalThis, 'fetch', async (url: string, options: RequestInit) => {
+    assert.equal(url, 'https://api.openai.com/v1/responses')
+    const request = JSON.parse(String(options.body))
+    assert.equal(request.text.format.strict, true)
+    assert.equal(request.store, false)
+    const result = {
+      findings: [
+        {
+          target: 2,
+          quote: 'Лина открывает дверь ключом.',
+          source: 3,
+          evidence: 'Лина потеряла ключ.',
+          reason: 'Как ключ вернулся к Лине?',
+          replacement: 'Лина зовёт на помощь.',
+          bridge: 'Лина находит ключ в траве.',
+        },
+      ],
+    }
+    return new Response(
+      'data: ' +
+        JSON.stringify({ type: 'response.output_text.delta', delta: JSON.stringify(result) }) +
+        '\n\ndata: ' +
+        JSON.stringify({
+          type: 'response.completed',
+          response: { model: 'gpt-test', usage: { input_tokens: 100, output_tokens: 20 } },
+        }) +
+        '\n\n',
+    )
+  })
+  const base = await ctx.listen()
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM ?? '/usr/bin/chromium' })
+  t.after(() => browser.close())
+  const page = await browser.newPage({
+    locale: 'ru-RU',
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 360, height: 900 },
+  })
+  page.setDefaultTimeout(7500)
+  page.on('pageerror', (e) => console.log(e.message))
+  await page.goto(base + '/admin2401')
+  await page.fill('[name=login]', ctx.owner.login)
+  await page.fill('[name=password]', ctx.owner.password)
+  await page.click('#login button')
+  await page.click('a[href$="/studio"]')
+  await page.waitForSelector('#state:text("Сохранено")')
+  await page.tap('[data-tab=issue]')
+  await page.tap('#review')
+  await page.waitForSelector('#modal[open]')
+  assert.equal(http.mock.calls.length, 0)
+  const tap = async (text: string) =>
+    page.locator('#content').getByRole('button', { name: text, exact: true }).tap()
+  await tap('Подтвердить платную проверку')
+  await page.tap('#reviewStatus button')
+  await page.waitForSelector('#content h2:text("Страница 17")')
+  await page.waitForTimeout(500)
+  await page.screenshot({ path: 'docs/screenshots/0.4/review-360.png' })
+  await tap('Разовое исключение')
+  await tap('Вернуть замечание')
+  await tap('Исправить текст')
+  await tap('Назад к отчёту')
+  assert.equal((await ctx.db.query('SELECT rev FROM studio_projects')).rows[0].rev, 1)
+  await tap('Добавить сцену')
+  await tap('Применить как новую версию')
+  await page.waitForSelector('#state:text("Сохранено · 2")')
+  const updated = (await ctx.db.query('SELECT body FROM studio_projects')).rows[0].body
+  assert.equal(updated.pages[16].script, 'Лина находит ключ в траве.\nЛина открывает дверь ключом.')
+  assert.equal(updated.pages[16].approved, false)
+  assert.equal(updated.scriptApproved, false)
+  assert.deepEqual(updated.facts, body.facts)
+  assert.equal(http.mock.calls.length, 1)
+})
