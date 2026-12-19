@@ -60,6 +60,8 @@ test('Регистрация, подтверждение, права, отзыв
   for (const path of [
     '',
     '/openai',
+    '/network',
+    '/network/list',
     '/openai/config',
     '/models',
     '/list',
@@ -70,6 +72,9 @@ test('Регистрация, подтверждение, права, отзыв
   for (const path of [
     '/openai/config',
     '/openai/disable',
+    '/network/openai',
+    '/network/drive/check',
+    '/network/xai/resume',
     '/save',
     '/jobs',
     '/publish',

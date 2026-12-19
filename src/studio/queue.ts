@@ -1,3 +1,4 @@
+import { NetworkError } from '../network/client.ts'
 import type { Pool, PoolClient } from 'pg'
 import { transaction } from '../core/database.ts'
 import { Problem } from '../core/config.ts'
@@ -125,7 +126,8 @@ export class Queue {
         throw new Problem(409, 'Задайте резерв и проверьте лимиты расходов')
     }
     await tx.query(
-      'INSERT INTO studio_jobs(id,owner_id,project,rev,kind,payload,reserved) VALUES($1,$2,$3,$4,$5,$6,$7)',
+      `INSERT INTO studio_jobs(id,owner_id,project,rev,kind,payload,reserved,status) VALUES($1,$2,$3,$4,$5,$6,$7,
+        CASE WHEN $5 IN ('sync','restore') AND EXISTS(SELECT FROM api_connections WHERE owner_id=$2 AND service='drive' AND settings->>'enabled'='false') THEN 'held' ELSE 'queued' END)`,
       [t.id, owner, t.project, t.rev, t.kind, t, paid ? t.reserve : 0],
     )
     return { id: t.id }
@@ -182,14 +184,43 @@ export class Queue {
         )
         if (job.kind === 'build') await this.autoSync(job.owner_id, job.project, job.rev).catch(() => {})
       } catch (e) {
-        const unknown = ['image', 'chat'].includes(job.kind) && !(e instanceof Problem)
+        if (
+          !control.signal.aborted &&
+          e instanceof NetworkError &&
+          [
+            'region',
+            'auth',
+            'tcp',
+            'dns',
+            'profile',
+            'timeout',
+            'server',
+            'tls',
+            'disabled',
+            'credits',
+            'rate',
+            'blocked',
+          ].includes(e.reason)
+        ) {
+          await this.db.query(
+            "UPDATE studio_jobs SET status='held',updated=now(),error=$3 WHERE owner_id=$1 AND kind=ANY($2) AND status='queued'",
+            [
+              job.owner_id,
+              ['chat', 'image'].includes(job.kind) ? ['chat', 'image'] : ['sync', 'restore'],
+              e.message,
+            ],
+          )
+        }
+        const unknown =
+          ['image', 'chat'].includes(job.kind) &&
+          (!(e instanceof Problem) || (e instanceof NetworkError && e.uncertain))
         await this.db.query(
           "UPDATE studio_jobs SET status=$2,error=$3,updated=now() WHERE id=$1 AND status='running'",
           [
             job.id,
             unknown ? 'unknown' : 'failed',
             e instanceof Problem
-              ? e.message
+              ? e.message + (unknown ? ' Сверьте списание у провайдера перед повтором.' : '')
               : unknown
                 ? 'Проверьте операцию у провайдера перед повтором'
                 : 'Не удалось выполнить операцию',

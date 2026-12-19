@@ -1,3 +1,4 @@
+import { connection, type Connection } from '../network/client.ts'
 import * as review from './review.ts'
 import { z } from 'zod'
 import sharp from 'sharp'
@@ -37,37 +38,36 @@ function headers() {
   if (!process.env.OPENAI_API_KEY) throw new Problem(503, 'Нужен серверный ключ OpenAI')
   return { Authorization: 'Bearer ' + process.env.OPENAI_API_KEY }
 }
-async function call(path: string, signal: AbortSignal, body?: FormData | object) {
+async function call(net: Connection, path: string, signal?: AbortSignal, body?: FormData | object) {
   const form = body instanceof FormData
-  const r = await fetch(api + path, {
-    method: body ? 'POST' : 'GET',
-    signal: AbortSignal.any([signal, AbortSignal.timeout(240000)]),
-    headers: form ? headers() : { ...headers(), 'Content-Type': 'application/json' },
-    body: form ? body : JSON.stringify(body),
-  })
-  if (!r.ok) {
-    if (r.status >= 500 || r.status === 408) throw Error('unknown')
-    throw new Problem(
-      400,
-      'OpenAI HTTP ' + r.status + '. Проверьте доступ, параметры и выберите другую модель.',
-    )
-  }
+  const r = await net.request(
+    api + path,
+    {
+      method: body ? 'POST' : 'GET',
+      signal,
+      headers: form ? headers() : { ...headers(), 'Content-Type': 'application/json' },
+      body: form ? body : JSON.stringify(body),
+    },
+    path === 'models',
+  )
   return r
 }
-export async function models() {
-  const r = await call('models', AbortSignal.timeout(20000))
-  const ids = z
-    .object({ data: z.array(z.object({ id: z.string() })) })
-    .parse(await r.json())
-    .data.map((x) => x.id)
-  return {
-    chat: ids.filter(
-      (x) =>
-        /^(gpt-|o[134])/.test(x) &&
-        !/image|audio|realtime|transcribe|tts|embedding|search-preview/.test(x),
-    ),
-    image: ids.filter((x) => /^gpt-image-/.test(x)),
-  }
+export async function models(net: Connection) {
+  return net.run(async () => {
+    const r = await call(net, 'models')
+    const ids = z
+      .object({ data: z.array(z.object({ id: z.string() })) })
+      .parse(await r.json())
+      .data.map((x) => x.id)
+    return {
+      chat: ids.filter(
+        (x) =>
+          /^(gpt-|o[134])/.test(x) &&
+          !/image|audio|realtime|transcribe|tts|embedding|search-preview/.test(x),
+      ),
+      image: ids.filter((x) => /^gpt-image-/.test(x)),
+    }
+  }, true)
 }
 export function context(p: Project, t: Task, settings: unknown) {
   const options = prefs.parse(settings ?? {})
@@ -260,16 +260,19 @@ export const generate: Handler = async (s, p, t, signal) => {
       })),
     ]
     await checkEnabled()
-    const r = await call('responses', signal, {
-      model: t.model,
-      instructions: c.instructions,
-      input: [{ role: 'user', content }],
-      ...(t.review ? { text: { format: review.format } } : {}),
-      stream: true,
-      store: false,
-      max_output_tokens: 3000,
+    const net = await connection(s.db, s.owner, 'openai')
+    const result = await net.run(async () => {
+      const r = await call(net, 'responses', signal, {
+        model: t.model,
+        instructions: c.instructions,
+        input: [{ role: 'user', content }],
+        ...(t.review ? { text: { format: review.format } } : {}),
+        stream: true,
+        store: false,
+        max_output_tokens: 3000,
+      })
+      return stream(s, t, r)
     })
-    const result = await stream(s, t, r)
     return {
       ...result,
       ...(t.review
@@ -309,12 +312,16 @@ export const generate: Handler = async (s, p, t, signal) => {
     form.set('mask', new Blob([new Uint8Array(mask)], { type: 'image/png' }), 'mask.png')
   }
   await checkEnabled()
-  const response = await call(
-    images.length ? 'images/edits' : 'images/generations',
-    signal,
-    images.length ? form : body,
-  )
-  const result = await response.json()
+  const net = await connection(s.db, s.owner, 'openai')
+  const result = await net.run(async () => {
+    const response = await call(
+      net,
+      images.length ? 'images/edits' : 'images/generations',
+      signal,
+      images.length ? form : body,
+    )
+    return response.json()
+  })
   const raw = Buffer.from(result.data[0].b64_json, 'base64')
   const image = c.mask ? await composite(images[0], raw, await s.get(c.mask)) : raw
   return {

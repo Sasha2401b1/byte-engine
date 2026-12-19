@@ -261,3 +261,53 @@ test('Проверка сценария на телефоне. Исключен�
   assert.deepEqual(updated.facts, body.facts)
   assert.equal(http.mock.calls.length, 1)
 })
+
+test('Сетевые подключения на смартфоне. Диагностика, восстановление и независимые параметры', async (t) => {
+  const ctx = await setup(t, true),
+    base = await ctx.listen()
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM ?? '/usr/bin/chromium' })
+  t.after(() => browser.close())
+  const old = process.env.OPENAI_API_KEY
+  process.env.OPENAI_API_KEY = crypto.randomUUID()
+  t.after(() => {
+    if (old === undefined) delete process.env.OPENAI_API_KEY
+    else process.env.OPENAI_API_KEY = old
+  })
+  let offline = true
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    if (url.includes('googleapis.com')) return Response.json({ name: 'drive' })
+    assert.equal(url, 'https://api.openai.com/v1/models')
+    if (offline) return Response.json({ error: { code: 'insufficient_quota' } }, { status: 429 })
+    return Response.json({ data: [{ id: 'gpt-test' }] })
+  })
+  const page = await browser.newPage({
+    locale: 'ru-RU',
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 360, height: 900 },
+  })
+  page.setDefaultTimeout(6000)
+  await page.goto(base + '/admin2401')
+  await page.fill('[name=login]', ctx.owner.login)
+  await page.fill('[name=password]', ctx.owner.password)
+  await page.click('#login button')
+  await page.tap('a[href$="/network"]')
+  await page.fill('#openai [name=connect]', '9')
+  await page.tap('#openai [type=submit]')
+  await page.waitForSelector('#openai output:text("сохранены")')
+  await page.tap('#openai .check')
+  await page.waitForSelector('#openai .state:text("Исчерпаны")')
+  await page.tap('#drive .check')
+  await page.waitForSelector('#drive .state:text("пройдена")')
+  offline = false
+  await page.tap('#openai .check')
+  await page.waitForSelector('#openai .state:text("пройдена")')
+  await page.reload()
+  await page.waitForSelector('#openai .state:text("пройдена")')
+  assert.equal(await page.inputValue('#openai [name=connect]'), '9')
+  assert.equal(await page.inputValue('#drive [name=connect]'), '10')
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await page.tap('#openai summary')
+  await page.waitForTimeout(500)
+  await page.screenshot({ path: 'docs/screenshots/0.4/network-360.png', fullPage: true })
+})

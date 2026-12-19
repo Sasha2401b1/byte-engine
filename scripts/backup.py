@@ -117,7 +117,7 @@ with tempfile.TemporaryDirectory(dir=parent) as tmp:
             if 'studio_jobs' in info['records']:
                 sql("""BEGIN;
                     UPDATE studio_jobs SET status=CASE WHEN status='running' THEN 'unknown' ELSE 'cancelled' END
-                    WHERE status IN ('queued','running');
+                    WHERE status IN ('queued','running','held');
                     UPDATE studio_projects SET sync=false;
                     UPDATE studio_preferences SET prefs=prefs - 'enabled',drive_token=NULL,folder=NULL,oauth_state=NULL,expires=NULL;
                     COMMIT""")

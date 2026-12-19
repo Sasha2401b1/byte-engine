@@ -56,7 +56,8 @@ export class Auth implements Module {
       if (!login) {
         req.sessionDigest = digest(current(req))
         req.actor = await actor(db, req.sessionDigest)
-        if (path === '/studio' || path === '/studio/openai') req.studioCsrf = csrf(req)
+        if (path === '/studio' || path === '/studio/openai' || path === '/studio/network')
+          req.studioCsrf = csrf(req)
         if (!req.actor) {
           if (!path) return reply.redirect(base + '/login')
           throw new Problem(401, 'Войдите в панель заново')

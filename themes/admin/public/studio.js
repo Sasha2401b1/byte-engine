@@ -1313,6 +1313,18 @@ async function poll() {
   const signature = JSON.stringify(data)
   if (signature === lastJobs) return
   lastJobs = signature
+  const alert = data.find(
+    (j) =>
+      ['failed', 'unknown', 'held'].includes(j.status) &&
+      !jobs.some((old) => old.id === j.id && old.status === j.status),
+  )
+  if (alert)
+    note(
+      (alert.error ||
+        (alert.status === 'unknown'
+          ? 'Результат неизвестен. Проверьте списание.'
+          : 'Очередь приостановлена.')) + ' Подробнее во вкладке «Выпуск» → «Задания».',
+    )
   jobs = data
   thumbs()
   for (const j of [...jobs].reverse()) {
@@ -1339,6 +1351,7 @@ async function poll() {
 function drawJobs() {
   const states = {
     queued: 'В очереди',
+    held: 'Пауза · проверьте сетевые подключения',
     running: 'В работе',
     unknown: 'Проверьте статус у провайдера',
     failed: 'Ошибка',
@@ -1385,7 +1398,7 @@ function drawJobs() {
         )
       if (+j.reserved)
         a.append(el('small', 'Резерв $' + j.reserved + ' · ' + JSON.stringify(j.result?.usage || {})))
-      if (['queued', 'running'].includes(j.status)) {
+      if (['queued', 'running', 'held'].includes(j.status)) {
         const stop = () => api('stop/' + j.id, {}).then(poll)
         a.append(btn('Стоп', stop))
         if (j.dialog === dialog.id)
@@ -1655,7 +1668,9 @@ function historyReplace() {
 init().catch(fail)
 
 on('pause', async () => {
-  const active = jobs.filter((j) => j.kind === 'image' && ['running', 'queued'].includes(j.status))
+  const active = jobs.filter(
+    (j) => j.kind === 'image' && ['running', 'held', 'queued'].includes(j.status),
+  )
   if (!active.length) return note('Нет активных заданий')
   if (!confirm('Остановить рисунки? Уже отправленные запросы могут быть оплачены.')) return
   await Promise.all(active.map((j) => api('stop/' + j.id, {})))
@@ -1716,7 +1731,7 @@ on('batch', async () => {
         const page = p.pages[i],
           last = jobs.find((j) => j.kind === 'image' && j.page === page.id)
         if (
-          ['running', 'queued', 'unknown'].includes(last?.status) ||
+          ['running', 'held', 'queued', 'unknown'].includes(last?.status) ||
           (mode === 'failed' && last?.status !== 'failed') ||
           (mode === 'missing' && (page.art || last?.status === 'done'))
         )

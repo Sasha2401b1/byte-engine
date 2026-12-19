@@ -1,3 +1,4 @@
+import { configuration, connection, NetworkError, type Connection } from '../network/client.ts'
 import sharp from 'sharp'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
@@ -24,36 +25,46 @@ function credentials() {
     throw new Problem(503, 'Настройте OAuth и BYTE_KEYS на сервере')
   return { client_id, client_secret, redirect_uri }
 }
-async function auth(params: Record<string, string>) {
-  const r = await fetch('https://oauth2.googleapis.com/token', {
-    method: 'POST',
-    body: new URLSearchParams({ ...credentials(), ...params }),
-    signal: AbortSignal.timeout(20000),
+async function auth(net: Connection, params: Record<string, string>) {
+  return net.run(async () => {
+    const r = await net.request('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      body: new URLSearchParams({ ...credentials(), ...params }),
+    })
+    const value = await r.json()
+    if (!value.access_token) throw new NetworkError('auth')
+    return value
   })
-  if (!r.ok) throw error()
-  return r.json()
 }
 export class Drive {
   access: string
   signal: AbortSignal
-  constructor(access: string, signal: AbortSignal) {
+  net: Connection
+  constructor(access: string, signal: AbortSignal, net: Connection) {
+    this.net = net
     this.access = access
     this.signal = signal
   }
   async call(path: string, options: RequestInit = {}, upload = false) {
-    const r = await fetch(
-      'https://www.googleapis.com/' + (upload ? 'upload/' : '') + 'drive/v3/files' + path,
-      {
-        ...options,
-        headers: { Authorization: 'Bearer ' + this.access, ...options.headers },
-        signal: AbortSignal.any([this.signal, AbortSignal.timeout(90000)]),
-      },
-    )
-    if (!r.ok) throw error()
-    return r
+    const { config } = await configuration(this.net.db, this.net.owner, 'drive')
+    if (!config.enabled) throw new NetworkError('disabled')
+    if (config.profile !== this.net.config.profile)
+      throw new Problem(409, 'Профиль изменён. Повторите операцию с выбранным профилем.')
+    return this.net.run(async () => {
+      const response = await this.net.request(
+        'https://www.googleapis.com/' + (upload ? 'upload/' : '') + 'drive/v3/files' + path,
+        {
+          ...options,
+          headers: { Authorization: 'Bearer ' + this.access, ...options.headers },
+          signal: this.signal,
+        },
+      )
+      if (path.endsWith('?alt=media')) return Buffer.from(await response.arrayBuffer())
+      return response.json()
+    })
   }
   async meta(id: string) {
-    const f = await (await this.call('/' + fileId.parse(id) + '?fields=' + fields)).json()
+    const f = await this.call('/' + fileId.parse(id) + '?fields=' + fields)
     if (f.trashed || f.shared !== false || !f.ownedByMe) throw error()
     return f
   }
@@ -69,17 +80,15 @@ export class Drive {
     let page = '',
       result = []
     do {
-      const data = await (
-        await this.call(
-          '?' +
-            new URLSearchParams({
-              q,
-              fields: 'nextPageToken,files(' + fields + ')',
-              pageSize: '1000',
-              ...(page ? { pageToken: page } : {}),
-            }),
-        )
-      ).json()
+      const data = await this.call(
+        '?' +
+          new URLSearchParams({
+            q,
+            fields: 'nextPageToken,files(' + fields + ')',
+            pageSize: '1000',
+            ...(page ? { pageToken: page } : {}),
+          }),
+      )
       result.push(...data.files.filter((x: { shared: boolean }) => x.shared === false))
       page = data.nextPageToken
     } while (page)
@@ -88,7 +97,7 @@ export class Drive {
   async read(id: string, parent: string, limit = 50000000) {
     const info = await this.meta(id)
     if (!info.parents?.includes(parent) || !info.size || +info.size > limit) throw error()
-    const b = Buffer.from(await (await this.call('/' + fileId.parse(id) + '?alt=media')).arrayBuffer())
+    const b = await this.call('/' + fileId.parse(id) + '?alt=media')
     if (digest(b) !== info.sha256Checksum) throw error()
     return b
   }
@@ -107,17 +116,15 @@ export class Drive {
       data,
       Buffer.from('\r\n--' + boundary + '--\r\n'),
     ])
-    const f = await (
-      await this.call(
-        '?uploadType=multipart&fields=' + fields,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'multipart/related; boundary=' + boundary },
-          body: new Uint8Array(body),
-        },
-        true,
-      )
-    ).json()
+    const f = await this.call(
+      '?uploadType=multipart&fields=' + fields,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'multipart/related; boundary=' + boundary },
+        body: new Uint8Array(body),
+      },
+      true,
+    )
     if (f.shared !== false || f.sha256Checksum !== digest(data)) throw error()
     return f.id as string
   }
@@ -127,11 +134,12 @@ async function client(db: Pool, owner: number, signal: AbortSignal) {
     await db.query('SELECT drive_token,folder FROM studio_preferences WHERE owner_id=$1', [owner])
   ).rows[0]
   if (!row?.drive_token) throw error()
-  const { access_token } = await auth({
+  const net = await connection(db, owner, 'drive')
+  const { access_token } = await auth(net, {
     grant_type: 'refresh_token',
     refresh_token: open('drive' + owner, row.drive_token),
   })
-  return { drive: new Drive(access_token, signal), folder: row.folder as string }
+  return { drive: new Drive(access_token, signal, net), folder: row.folder as string }
 }
 const output = z.object({
   rev: z.int().positive(),
@@ -298,6 +306,8 @@ export function driveRoutes(
   }
   q.handlers.sync = q.handlers.restore = execute
   app.post(prefix + '/connect', async (req) => {
+    if (!(await connection(db, req.actor!.id, 'drive')).config.enabled)
+      throw new NetworkError('disabled')
     const { client_id, redirect_uri } = credentials()
     const state = token()
     await db.query(
@@ -332,7 +342,10 @@ export function driveRoutes(
       ).rowCount
     )
       throw error()
-    const { refresh_token } = await auth({ code, grant_type: 'authorization_code' })
+    const { refresh_token } = await auth(await connection(db, who, 'drive'), {
+      code,
+      grant_type: 'authorization_code',
+    })
     if (!refresh_token) throw error()
     await db.query('UPDATE studio_preferences SET drive_token=$2,folder=NULL WHERE owner_id=$1', [
       who,
@@ -350,18 +363,24 @@ export function driveRoutes(
     )
     await db.query('UPDATE studio_projects SET sync=false WHERE owner_id=$1', [who])
     if (row?.drive_token) {
-      const r = await fetch('https://oauth2.googleapis.com/revoke', {
-        method: 'POST',
-        body: new URLSearchParams({ token: open('drive' + who, row.drive_token) }),
-        signal: AbortSignal.timeout(15000),
-      })
-      if (!r.ok) throw new Problem(409, 'Ключ удалён локально. Отзовите доступ в Google.')
+      const net = await connection(db, who, 'drive')
+      try {
+        await net.run(async () => {
+          const r = await net.request('https://oauth2.googleapis.com/revoke', {
+            method: 'POST',
+            body: new URLSearchParams({ token: open('drive' + who, row.drive_token) }),
+          })
+          await r.body?.cancel()
+        })
+      } catch {
+        throw new Problem(409, 'Ключ удалён локально. Отзовите доступ в Google.')
+      }
     }
     return { ok: true }
   })
   app.post(prefix + '/drive', async (req) => {
     const who = req.actor!.id
-    const { drive, folder } = await client(db, who, AbortSignal.timeout(90000))
+    const { drive, folder } = await client(db, who, new AbortController().signal)
     const a = z
       .object({
         select: fileId.optional(),
@@ -380,13 +399,11 @@ export function driveRoutes(
       const selected =
         a.select ??
         (
-          await (
-            await drive.call('?fields=id', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ name: a.create, mimeType: folderMime }),
-            })
-          ).json()
+          await drive.call('?fields=id', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: a.create, mimeType: folderMime }),
+          })
         ).id
       await drive.folder(selected)
       await db.query('UPDATE studio_preferences SET folder=$2 WHERE owner_id=$1', [who, selected])
@@ -394,4 +411,25 @@ export function driveRoutes(
     }
     return drive.list(folder)
   })
+}
+
+export async function checkDrive(net: Connection) {
+  const row = (
+    await net.db.query('SELECT drive_token FROM studio_preferences WHERE owner_id=$1', [net.owner])
+  ).rows[0]
+  if (net.config.enabled && row?.drive_token) {
+    const { drive } = await client(net.db, net.owner, new AbortController().signal)
+    return net.run(async () => {
+      const r = await net.request('https://www.googleapis.com/drive/v3/about?fields=kind', {
+        headers: { Authorization: 'Bearer ' + drive.access },
+      })
+      if ((await r.json()).kind !== 'drive#about') throw new NetworkError('invalid')
+      return 'Google Диск доступен. Авторизация проверена.'
+    }, true)
+  }
+  return net.run(async () => {
+    const r = await net.request('https://www.googleapis.com/discovery/v1/apis/drive/v3/rest', {}, true)
+    if ((await r.json()).name !== 'drive') throw new NetworkError('invalid')
+    return 'API Диска доступен. Доступ к аккаунту не проверялся.'
+  }, true)
 }

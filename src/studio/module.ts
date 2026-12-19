@@ -1,3 +1,4 @@
+import { networkRoutes } from '../network/routes.ts'
 import { driveRoutes } from './drive.ts'
 import type { FastifyInstance } from 'fastify'
 import type { Module, Services } from '../core/module.ts'
@@ -29,6 +30,7 @@ export class Studio implements Module {
     app.get(prefix, async (req, reply) =>
       reply.type('text/html').send(await admin.render('studio', { csrf: req.studioCsrf! })),
     )
+    networkRoutes(app, prefix, queue, async (csrf) => admin.render('network', { csrf }))
     driveRoutes(app, prefix, queue, store)
     queue.handlers.chat = queue.handlers.image = generate
     openaiRoutes(app, prefix, queue, async (csrf) => admin.render('openai', { csrf }))
@@ -216,7 +218,7 @@ export class Studio implements Module {
     app.post(prefix + '/stop/:id', async (req) => {
       const job = id(req.params)
       const result = await db.query(
-        "UPDATE studio_jobs SET status=CASE WHEN status='running' AND kind IN ('chat','image') THEN 'unknown' ELSE 'cancelled' END WHERE id=$1 AND owner_id=$2 AND status IN ('queued','running')",
+        "UPDATE studio_jobs SET status=CASE WHEN status='running' AND kind IN ('chat','image') THEN 'unknown' ELSE 'cancelled' END WHERE id=$1 AND owner_id=$2 AND status IN ('queued','running','held')",
         [job, req.actor!.id],
       )
       if (result.rowCount && queue.current?.id === job) queue.current.control.abort()

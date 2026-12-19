@@ -1,3 +1,4 @@
+import { connection } from '../network/client.ts'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Queue } from './queue.ts'
 import { transaction } from '../core/database.ts'
@@ -61,34 +62,44 @@ export function openaiRoutes(
       new Set(settings.tariffs.map((r) => r.key)).size !== settings.tariffs.length
     )
       throw new Problem(400, 'Повтор тарифа')
-    const cancelled = await transaction(db, async (tx) => {
-      await tx.query('SELECT pg_advisory_xact_lock(9944,$1)', [owner])
-      await tx.query(
-        'INSERT INTO studio_preferences(owner_id,prefs) VALUES($1,$2) ON CONFLICT(owner_id) DO UPDATE SET prefs=studio_preferences.prefs || excluded.prefs',
-        [owner, settings],
-      )
-      if (settings.enabled) return []
-      return (
-        await tx.query(
-          `UPDATE studio_jobs SET status=CASE WHEN status='running' THEN 'unknown' ELSE 'cancelled' END,updated=now()
-      WHERE owner_id=$1 AND kind IN ('chat','image') AND status IN ('queued','running') RETURNING id`,
-          [owner],
-        )
-      ).rows
-    })
-    if (cancelled.some((r) => r.id === queue.current?.id)) queue.current?.control.abort()
+    await saveOpenAI(queue, owner, settings)
     return settings
   }
   app.post(prefix + '/openai/config', async (req) => save(req))
   app.post(prefix + '/openai/disable', async (req) => save(req, true))
   // Только явная проверка владельцем. Запрос не создаёт задание генерации.
-  app.get(prefix + '/models', async (_, reply) => {
+  app.get(prefix + '/models', async (req, reply) => {
     reply.header('Cache-Control', 'private, no-store')
     try {
-      return await models()
+      return await models(await connection(db, req.actor!.id, 'openai'))
     } catch (e) {
       if (e instanceof Problem) throw e
       throw new Problem(502, 'Нет ответа со списком моделей. Проверьте сеть и повторите проверку.')
     }
   })
+}
+
+export async function saveOpenAI(
+  queue: Queue,
+  owner: number,
+  settings: { enabled: boolean },
+  saveNetwork?: (tx: import('pg').PoolClient) => Promise<void>,
+) {
+  const cancelled = await transaction(queue.db, async (tx) => {
+    await tx.query('SELECT pg_advisory_xact_lock(9944,$1)', [owner])
+    if (saveNetwork) await saveNetwork(tx)
+    await tx.query(
+      'INSERT INTO studio_preferences(owner_id,prefs) VALUES($1,$2) ON CONFLICT(owner_id) DO UPDATE SET prefs=studio_preferences.prefs || excluded.prefs',
+      [owner, settings],
+    )
+    if (settings.enabled) return []
+    return (
+      await tx.query(
+        `UPDATE studio_jobs SET status=CASE WHEN status='running' THEN 'unknown' ELSE 'cancelled' END,updated=now()
+      WHERE owner_id=$1 AND kind IN ('chat','image') AND status IN ('queued','running','held') RETURNING id`,
+        [owner],
+      )
+    ).rows
+  })
+  if (cancelled.some((r) => r.id === queue.current?.id)) queue.current?.control.abort()
 }
