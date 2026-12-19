@@ -26,6 +26,7 @@ const fmt=d=>d?d.split('-').reverse().join('.'):'Дата не назначен�
 <button id="logout">Выйти</button></div></header>
 <main class="wrap"><p id="message" role="status"></p>
 <h1><a href="/cabinet">Кабинет <%= teacher?'преподавателя':'ученика' %></a></h1>
+<p><a href="/cabinet/tests">Контрольные и тесты</a></p>
 <% if(teacher){ %><nav class="bar"><a href="/cabinet/bank">Банк вопросов</a><a href="/cabinet/bank#work">Контрольные работы</a><% if(base){ %><a href="/cabinet/bank#tools">Предметные инструменты</a><% } %></nav><% } %>
 <% if(!current){ %>
 <% if(management){ %><%- include('management',{title}) %><% } %>

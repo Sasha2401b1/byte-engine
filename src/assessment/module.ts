@@ -262,8 +262,9 @@ async function preview(c: PoolClient, a: Actor, input: unknown) {
       }),
   })
 }
-export function assessment(app: FastifyInstance, { db }: Services) {
+export function assessment(app: FastifyInstance, { db, config }: Services) {
   const prefix = '/cabinet/bank'
+  delivery(app, db, config.storage)
   app.get(prefix, async (req, res) => {
     teacher(req.actor!)
     return res
@@ -316,4 +317,75 @@ export function assessment(app: FastifyInstance, { db }: Services) {
         return res.type('text/html').send(html)
       },
     )
+}
+
+import { service, exportRows } from './results.ts'
+import { expire } from './delivery.ts'
+import { sheet } from '../education/files.ts'
+function delivery(app: FastifyInstance, db: Services['db'], storage: string) {
+  const path = '/cabinet/tests'
+  app.get(path, async (req, res) =>
+    res
+      .type('text/html')
+      .send(await ejs.renderFile('themes/assessment/tests.ejs', { csrf: req.pageCsrf })),
+  )
+  for (const file of ['tests.js', 'tests.css'])
+    app.get(path + '/' + file, async (_, res) =>
+      res
+        .type(file.endsWith('css') ? 'text/css' : 'text/javascript')
+        .send(await readFile('themes/assessment/' + file)),
+    )
+  app.post(path, { bodyLimit: 3000000 }, async (req, res) => {
+    const data = await transaction(db, async (c) => {
+      const a = await actor(c, req.sessionDigest!, true)
+      requireAccess(a)
+      return service(c, a, req.body, storage)
+    })
+    if ('content' in data && Buffer.isBuffer(data.content))
+      return res
+        .header('Content-Disposition', 'attachment; filename="answer.' + data.format + '"')
+        .type('application/octet-stream')
+        .send(data.content)
+    return data
+  })
+  app.post(path + '/export', async (req, res) => {
+    const { matrix, format } = await transaction(db, async (c) => {
+      const a = await actor(c, req.sessionDigest!, true)
+      requireAccess(a)
+      return exportRows(c, a, req.body)
+    })
+    const file =
+      format === 'csv'
+        ? Buffer.from(csv(matrix))
+        : format === 'xlsx'
+          ? await sheet(matrix, 'Результаты')
+          : format === 'json'
+            ? Buffer.from(JSON.stringify(matrix))
+            : await renderPDF(
+                ejs.render(
+                  '<!doctype html><meta charset="utf-8"><style>@page{size:A4 landscape}table{border-collapse:collapse;width:100%;table-layout:fixed;font:9pt sans-serif}td{border:1px solid;padding:4px;overflow-wrap:anywhere}</style><table><%for(const r of matrix){%><tr><%for(const v of r){%><td><%=v%></td><%}%></tr><%}%></table>',
+                  { matrix },
+                ),
+              )
+    return res
+      .header('Content-Disposition', 'attachment; filename="results.' + format + '"')
+      .type('application/octet-stream')
+      .send(file)
+  })
+  let busy = false
+  const timer = setInterval(async () => {
+    if (busy) return
+    busy = true
+    try {
+      while ((await transaction(db, expire)) === 25) {}
+    } catch {
+      app.log.warn('Не удалось проверить сроки контрольных')
+    } finally {
+      busy = false
+    }
+  }, 3000)
+  timer.unref()
+  app.addHook('onClose', async () => {
+    clearInterval(timer)
+  })
 }

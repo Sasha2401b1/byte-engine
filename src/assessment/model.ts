@@ -89,7 +89,7 @@ const str = z.string().max(8000),
   label = z.string().trim().min(1).max(240),
   points = z.number().positive().max(10000).multipleOf(0.01)
 const names = z.array(label).max(30).default([])
-export const profiles = ['Python 3.12', 'C++20', 'C17', 'Java 21'] as const
+export const profiles = ['Python 3.12', 'C++20', 'C17', 'Java 21', 'JavaScript'] as const
 const sample = z.strictObject({
   input: str,
   output: str.nullable(),
@@ -117,13 +117,14 @@ export const settings = z.strictObject({
   algorithm: z.literal(1).default(1),
 })
 const program = z.strictObject({
+  manual: z.boolean().optional(),
   input: str,
   output: str,
   reference: str.default(''),
   languages: z
     .array(z.strictObject({ name: z.enum(profiles), starter: str }))
     .min(1)
-    .max(4),
+    .max(5),
   seconds: id.max(30),
   memory: id.max(512),
   compare: z.enum(['exact', 'tokens']),
@@ -198,8 +199,17 @@ export function validate(q: Question, ready: boolean, disabled: string[] = []) {
     'Пустой блок',
   )
   if (m === 'programming') {
-    check(p?.approved && p.tests.some((t) => t.weight > 0), 'Утвердите тесты с положительным весом')
+    check(
+      p && (p.manual || (p.approved && p.tests.some((t) => t.weight > 0))),
+      'Утвердите тесты с положительным весом',
+    )
     check(new Set(p.languages.map((l) => l.name)).size === p.languages.length, 'Языки повторяются')
+    if (p.manual && q.criteria.length)
+      check(
+        Math.abs(q.criteria.reduce((s, c) => s + c.points, 0) - q.points) < 1e-6,
+        'Сумма критериев должна совпадать с баллом',
+      )
+    if (p.manual && !p.approved) return
     const inputs = new Map<string, string>()
     for (const [i, t] of p.tests.entries()) {
       check(!t.stale && t.output !== null, 'Нужен актуальный ответ · тест ' + (i + 1))
@@ -270,7 +280,9 @@ export function learner(q: Question) {
       languages: p.languages,
       seconds: p.seconds,
       memory: p.memory,
-      tests: p.tests.filter((t) => t.open).map(({ input, output }) => ({ input, output })),
+      tests: (p.approved ? p.tests : [])
+        .filter((t) => t.open)
+        .map(({ input, output }) => ({ input, output })),
     },
   }
 }
