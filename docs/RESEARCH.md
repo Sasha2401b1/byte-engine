@@ -77,3 +77,5 @@
 [Nginx](https://nginx.org/LICENSE) используется отдельно как системный прокси, условия BSD допускают коммерческую поставку с сохранением уведомлений. Тестовый клиент нагрузки использует только стандартную библиотеку Python.
 
 Для 0.3 проверены манифесты npm [csv-parse](https://www.npmjs.com/package/csv-parse/v/7.0.3), [otpauth](https://www.npmjs.com/package/otpauth/v/9.6.0), [@noble/hashes](https://www.npmjs.com/package/@noble/hashes), [qrcode-generator](https://www.npmjs.com/package/qrcode-generator/v/2.0.4). MIT допускает коммерческую поставку с уведомлениями и текстами лицензий. npm audit --omit=dev без известных уязвимостей на стенде. PostgreSQL 17.12 из Debian применён отдельно на стенде, в поставку не входит.
+
+Для сравнительного прогона отдельно запущен [Nginx из Debian](https://packages.debian.org/trixie/nginx) 1.26.3 с локальным конфигом. BSD-2-Clause ядра допускает коммерческое применение с сохранением уведомлений. Пакет и модули стенда в поставку движка не включены.

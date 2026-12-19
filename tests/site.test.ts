@@ -114,3 +114,23 @@ test('Статистика различает выдачу, скачивание
   await ctx.db.query('DROP TABLE daily_statistics')
   await request('/')
 })
+test('Счётчик суммирует повторные обращения при задержке записи', async (t) => {
+  const ctx = await setup(t)
+  const headers = await ctx.login()
+  const client = await ctx.db.connect()
+  // Имитируем занятый счётчик, сохраняя доступ к каталогу из других соединений.
+  try {
+    await client.query('BEGIN')
+    await client.query('LOCK TABLE daily_statistics IN ACCESS EXCLUSIVE MODE')
+    for (let batch = 0; batch < 40; batch++)
+      await Promise.all(Array.from({ length: 30 }, () => ctx.request('/')))
+  } finally {
+    await client.query('ROLLBACK')
+    client.release()
+  }
+  const rows = (await ctx.request(base + '/statistics', 'GET', undefined, headers)).json()
+  assert.equal(
+    rows.reduce((sum: number, row: { hits: number }) => sum + row.hits, 0),
+    1200,
+  )
+})

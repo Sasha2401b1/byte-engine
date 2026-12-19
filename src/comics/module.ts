@@ -47,6 +47,7 @@ export class Comics implements Module {
         )
         if (series.rowCount)
           return reply.redirect((preview ? config.base + '/preview/' : '/') + series.rows[0].path)
+        if (!preview) req.metric = { kind: result.rows[0].kind === 'c' ? 'comic' : 'pdf', id }
         const pages = await db.query(
           'SELECT p.number,p.width,p.height,r.transcript FROM comic_pages p LEFT JOIN reading_pages r ON r.material_id=$2 AND r.number=p.number WHERE comic_id=$1 ORDER BY p.number',
           [result.rows[0].file_id, preview ? null : id],

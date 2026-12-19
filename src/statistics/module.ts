@@ -22,7 +22,6 @@ function target(req: FastifyRequest, res: FastifyReply) {
   const path = req.routeOptions.url
   if (path === '/' || path === '/index.html') return { kind: 'page', id: '' }
   const { id } = req.params as { id: string }
-  if (path === '/comics-reader/:id') return { kind: 'comic', id }
   if (
     (path === '/collection/:id.html' || path === '/attachment/:id/:n') &&
     String(res.getHeader('content-type')).startsWith('application/pdf')
@@ -43,37 +42,60 @@ const periods = {
 }
 export class Statistics implements Module {
   async register(app: FastifyInstance, { db, config }: Services) {
-    let pending = 0,
-      cleanup = 0
-    let tail = Promise.resolve()
-    app.addHook('onClose', async () => tail)
+    const pending = new Map<string, { day: string; kind: string; material: string; hits: number }>()
+    const calendar = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Moscow' })
+    let cleanup = 0,
+      busy: Promise<void> | undefined
+    async function write() {
+      const rows = Array.from(pending.values())
+      pending.clear()
+      try {
+        await db.query(
+          `INSERT INTO daily_statistics(site,day,kind,material,hits)
+ SELECT 1,day,kind,material,hits FROM jsonb_to_recordset($1::jsonb) AS batch(day date,kind text,material text,hits bigint)
+ ORDER BY day,kind,material
+ ON CONFLICT(site,day,kind,material) DO UPDATE SET hits=daily_statistics.hits+excluded.hits`,
+          [JSON.stringify(rows)],
+        )
+        if (Date.now() > cleanup) {
+          cleanup = Date.now() + 3600000
+          await db.query(
+            "DELETE FROM daily_statistics d USING sites s WHERE d.site=s.id AND d.day<=(now() AT TIME ZONE 'Europe/Moscow')::date-s.retention",
+          )
+        }
+      } catch {
+        app.log.warn({ groups: rows.length }, 'Не удалось сохранить статистику')
+      }
+    }
+    async function flush() {
+      if (busy) await busy
+      if (!busy && pending.size)
+        busy = write().finally(() => {
+          busy = undefined
+        })
+      await busy
+    }
+    const timer = setInterval(() => {
+      if (!busy && pending.size) void flush()
+    }, 100)
+    timer.unref()
+    app.addHook('onClose', async () => {
+      clearInterval(timer)
+      await flush()
+    })
     app.addHook('onResponse', async (req, res) => {
       const hit = target(req, res)
-      if (!hit || pending >= 1024) return
-      pending++
-      tail = tail.then(async () => {
-        try {
-          await db.query(
-            `INSERT INTO daily_statistics(site,day,kind,material) VALUES(1,(now() AT TIME ZONE 'Europe/Moscow')::date,$1,$2)
- ON CONFLICT(site,day,kind,material) DO UPDATE SET hits=daily_statistics.hits+1`,
-            [hit.kind, hit.id],
-          )
-          if (Date.now() > cleanup) {
-            cleanup = Date.now() + 3600000
-            await db.query(
-              "DELETE FROM daily_statistics d USING sites s WHERE d.site=s.id AND d.day<=(now() AT TIME ZONE 'Europe/Moscow')::date-s.retention",
-            )
-          }
-        } catch {
-          req.log.warn('Не удалось сохранить статистику')
-        } finally {
-          pending--
-        }
-      })
+      if (!hit) return
+      const day = calendar.format(new Date())
+      const key = [day, hit.kind, hit.id].join(':')
+      const row = pending.get(key)
+      if (row) row.hits++
+      else if (pending.size < 1024) pending.set(key, { day, kind: hit.kind, material: hit.id, hits: 1 })
+      else app.log.warn('Достигнут лимит групп статистики')
     })
     app.get(config.base + '/statistics', async (req, reply) => {
       requireRight(req.actor!, 'statistics')
-      await tail
+      await flush()
       const q = z
         .object({
           period: z
