@@ -24,7 +24,8 @@ export function reconcile(base: Lesson[], mine: Lesson[], latest: Lesson[], chos
     const old = a.get(number),
       local = b.get(number),
       remote = c.get(number)
-    if (!old || !local || !remote) {
+    // Не публикуем автоматически чужую параллельную правку закрытого урока.
+    if (!old || !local || !remote || local.open !== remote.open) {
       const result = select('row', old, local, remote)
       if (result) rows.push(result)
       continue

@@ -40,6 +40,7 @@ const command = z.discriminatedUnion('op', [
     chosen: z.record(z.string().max(40), z.enum(['mine', 'latest'])).default({}),
   }),
   target.extend({ op: z.literal('save'), rows: plan }),
+  target.extend({ op: z.literal('undoImport') }),
   target.extend({ op: z.literal('restore'), revision: id }),
   target.extend({ op: z.literal('archive'), archived: z.boolean() }),
   target.extend({ op: z.literal('copy'), source: id }),
@@ -145,6 +146,37 @@ async function distribute(c: PoolClient, l: any, from: string) {
 }
 export async function change(c: PoolClient, a: Actor, input: unknown) {
   const d = command.parse(input)
+  if (d.op === 'undoImport') {
+    const batch = await one(
+      c,
+      'SELECT import_batch FROM plan_versions WHERE load=$1 AND revision=$2 AND import_batch IS NOT NULL',
+      [d.load, d.rev],
+    )
+    const members = await c.query(
+      'SELECT load,revision FROM plan_versions WHERE import_batch=$1 ORDER BY load',
+      [batch.import_batch],
+    )
+    for (const member of members.rows) {
+      const target = await editable(c, a, member.load)
+      checkRevision(target, member.revision)
+      const previous =
+        member.revision > 1
+          ? await one(c, 'SELECT * FROM plan_versions WHERE load=$1 AND revision=$2', [
+              member.load,
+              member.revision - 1,
+            ])
+          : null
+      await version(
+        c,
+        a,
+        target,
+        previous?.content ?? [],
+        'Отмена импорта',
+        previous?.programme ?? target.programme,
+      )
+    }
+    return { ok: true }
+  }
   const l = await editable(c, a, d.load)
   if (d.op === 'sync') {
     if (l.archived || d.rev > l.rev) throw new Problem(409, 'План недоступен для синхронизации')

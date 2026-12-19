@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type { PoolClient } from 'pg'
 import type { Actor } from '../auth/access.ts'
@@ -19,7 +20,14 @@ const fields = [
 const mapping = z.partialRecord(z.enum(fields), z.number().int().min(0).max(63))
 const input = z.object({
   targets: z
-    .array(z.object({ load: id, rev: z.number().int().nonnegative(), columns: mapping }))
+    .array(
+      z.object({
+        load: id,
+        rev: z.number().int().nonnegative(),
+        columns: mapping,
+        replace: z.array(id).max(500).default([]),
+      }),
+    )
     .min(1)
     .max(16),
   table: z
@@ -41,6 +49,18 @@ function date(s: string, epoch1904: boolean) {
 export async function importPlan(c: PoolClient, a: Actor, body: unknown) {
   const { targets, table, start, confirm, epoch1904 } = input.parse(body)
   const results = []
+  const captions = {
+    number: 'Номер',
+    title: 'Тема',
+    hours: 'Часы',
+    section: 'Раздел',
+    date: 'План',
+    actual: 'Факт',
+    homework: 'Задание',
+    type: 'Тип',
+    note: 'Примечание',
+  }
+  const batch = randomUUID()
   let programme: number | undefined,
     scope = ''
   for (const target of targets.sort((a, b) => a.load - b.load)) {
@@ -121,6 +141,8 @@ export async function importPlan(c: PoolClient, a: Actor, body: unknown) {
       throw new Problem(400, 'Нужно от 1 до 500 уроков без повторяющихся номеров')
     const current = plan.parse(l.lessons)
     const changes: string[] = []
+    const candidates: number[] = []
+    let replaced = 0
     const additions: Lesson[] = []
     for (const row of rows) {
       const old = current.find((x) => x.number === row.number)
@@ -129,18 +151,46 @@ export async function importPlan(c: PoolClient, a: Actor, body: unknown) {
         continue
       }
       const differences = fields
-        .filter((k) => old[k] !== row[k])
-        .map((k) => String(old[k] || '—') + ' → ' + String(row[k] || '—'))
-      if (differences.length)
-        changes.push(
-          '№' + row.number + ' · сохранена текущая строка. Отличия в файле · ' + differences.join(', '),
+        .filter(
+          (k) =>
+            target.columns[k] !== undefined &&
+            old[k] !== row[k] &&
+            k !== 'actual' &&
+            !(k === 'date' && (old.fixed || old.actual)),
         )
+        .map((k) => captions[k] + ' · ' + String(old[k] || '—') + ' → ' + String(row[k] || '—'))
+      if (differences.length) {
+        changes.push('№' + row.number + ' · ' + differences.join(', '))
+        candidates.push(row.number)
+        if (target.replace.includes(row.number)) {
+          for (const k of fields) {
+            if (
+              target.columns[k] === undefined ||
+              k === 'actual' ||
+              k === 'number' ||
+              (k === 'date' && (old.fixed || old.actual))
+            )
+              continue
+            if (k === 'date') old.fixed = !!row.date
+            Object.assign(old, { [k]: row[k] })
+          }
+          replaced++
+        }
+      }
     }
     const merged = plan.parse([...current, ...additions].sort((a, b) => a.number - b.number))
     if (Buffer.byteLength(JSON.stringify(merged)) > 1500000)
       throw new Problem(413, 'Уменьшите объём плана')
     const hours = merged.reduce((n, r) => n + r.hours, 0)
-    results.push({ label: l.label, rows: additions, hours, expected: l.hours, changes })
+    results.push({
+      label: l.label,
+      rows: additions,
+      hours,
+      expected: l.hours,
+      changes,
+      candidates,
+      load: l.id,
+    })
     if (confirm) {
       if (!current.length)
         programme ??= (
@@ -148,12 +198,17 @@ export async function importPlan(c: PoolClient, a: Actor, body: unknown) {
             JSON.stringify(rows.map(({ date, actual, fixed, ...base }) => base)),
           ])
         ).id
-      if (!additions.length)
+      if (!additions.length && !replaced)
         throw new Problem(
           409,
-          'В ' + l.label + ' нет новых номеров уроков. Уберите этот класс из партии',
+          'В ' + l.label + ' нет изменений. Выберите замену либо уберите класс из партии',
         )
       await version(c, a, l, merged, 'Импорт', current.length ? l.programme : programme)
+      await c.query('UPDATE plan_versions SET import_batch=$3 WHERE load=$1 AND revision=$2', [
+        l.id,
+        l.rev + 1,
+        batch,
+      ])
     }
   }
   return { results }

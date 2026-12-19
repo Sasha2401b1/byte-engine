@@ -26,6 +26,7 @@
 </form></details>
 <details><summary>История версий</summary><p>Возврат меняет только КТП. Переносы и отмены в расписании сохраняются.</p>
 <% for(const h of history){ %><p>№<%= h.revision %> · <%= h.operation %> · <%= h.stamp.toLocaleString('ru',{timeZone:'Europe/Moscow'}) %> <% if(!locked&&h.revision!==l.rev){ %><button data-restore="<%= h.revision %>">Вернуть КТП</button><% } %></p><% } %>
+<% if(!locked&&history[0]?.import_batch){ %><button id="undoImport">Отменить последний импорт во всех классах партии</button><% } %>
 <% if(!locked&&l.lessons.length){ %><button data-clear>Очистить с сохранением версии</button><% } %>
 </details>
 <details><summary>Расписание · записей <%= l.slots.length %></summary>
@@ -47,7 +48,7 @@
 <% if(!locked){ %>
 <% if(!l.lessons.length){ %><details><summary>Копирование без дат и публикации</summary>
 <form data-plan="copy"><label>Исходный план<select name="source" required><% for(const s of list.filter(s=>s.subject===l.subject&&s.lessons.length)){ %><option value="<%= s.id %>"><%= title(s) %></option><% } %></select></label><button>Копировать</button></form></details>
-<% } %><details><summary>Импорт КТП</summary><p>Добавляются только новые номера уроков. Прежние строки, даты и доступ учеников сохраняются.</p>
+<% } %><details><summary>Импорт КТП</summary><p>Новые номера добавляются. При совпадении номера отметьте только нужные замены. Фактические и закреплённые даты, файлы и доступ учеников сохраняются.</p>
 <label>CSV в UTF-8, XLSX или DOCX · до 2 МБ<input type="file" id="file" accept=".csv,.xlsx,.docx"></label>
 <div id="wizard" hidden><label>Лист или таблица<select id="sheet"></select></label><label>Первая строка уроков<input id="start" type="number" min="1"></label>
 <% for(const s of list.filter(s=>s.year===l.year&&s.subject===l.subject&&s.grade===l.grade&&s.teacher===l.teacher&&!s.archived)){ %>

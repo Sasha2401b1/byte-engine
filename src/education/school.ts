@@ -199,6 +199,14 @@ export async function structure(c: PoolClient, a: Actor, input: unknown) {
           'Для смены состава между группой и целым классом создайте новое назначение',
         )
       await role(d.teacher, 'Teacher')
+      const outside = await c.query(
+        `SELECT FROM (SELECT content FROM plan_versions WHERE load=$1 ORDER BY revision DESC LIMIT 1) v,
+        jsonb_array_elements(v.content) x WHERE (x->>'date'<>'' AND (x->>'date')::date NOT BETWEEN $2 AND $3) OR
+        (x->>'actual'<>'' AND (x->>'actual')::date NOT BETWEEN $2 AND $3)`,
+        [d.load, d.starts, d.ends],
+      )
+      if (outside.rowCount && !d.suspended)
+        throw new Problem(409, 'Вне срока назначения остались уроки. Сначала исправьте даты КТП')
       await c.query(
         'UPDATE teaching SET teacher=$2,weekly=$3,hours=$4,subgroup=$5,suspended=$6,starts_on=$7,ends_on=$8 WHERE id=$1',
         [d.load, d.teacher, d.weekly, d.hours, d.subgroup, d.suspended, d.starts, d.ends],
@@ -281,8 +289,8 @@ export async function structure(c: PoolClient, a: Actor, input: unknown) {
   }
 }
 
-const permitted = `NOT r.archived AND NOT t.suspended`
-export const loads = `SELECT t.*,r.archived room_archived,ARRAY(SELECT teacher FROM teaching_team WHERE load=t.id) editors,r.year,r.grade,r.grade||CASE WHEN r.letter='' THEN '' ELSE '-'||r.letter END AS label,
+const permitted = `NOT r.archived AND NOT t.suspended AND (t.starts_on IS NULL OR (now() AT TIME ZONE y.zone)::date BETWEEN t.starts_on AND t.ends_on)`
+export const loads = `SELECT t.*,(${permitted}) permitted,r.archived room_archived,ARRAY(SELECT teacher FROM teaching_team WHERE load=t.id) editors,r.year,r.grade,r.grade||CASE WHEN r.letter='' THEN '' ELSE '-'||r.letter END AS label,
  y.name AS school,CASE WHEN r.archived OR t.suspended THEN 'archive' ELSE y.state END state,y.days,coalesce(t.starts_on,y.starts)::text starts,coalesce(t.ends_on,y.ends)::text ends,y.starts::text year_start,y.ends::text year_end,(now() AT TIME ZONE y.zone)::date::text AS today,
  s.name,coalesce(v.revision,0) rev,coalesce(v.content,'[]') lessons,coalesce(v.archived,false) archived,v.programme
  FROM teaching t JOIN school_classes r ON r.id=t.room JOIN school_years y ON y.id=r.year
@@ -298,8 +306,7 @@ export async function editable(c: PoolClient, a: Actor, load: number, write = tr
   requireAccess(
     owner(a) ||
       (a.roles.includes('Teacher') &&
-        !row.suspended &&
-        !row.room_archived &&
+        row.permitted &&
         (row.teacher === a.id || row.editors.includes(a.id))),
   )
   if (write && row.state === 'archive') throw new Problem(409, 'Учебный год в архиве')
@@ -320,7 +327,7 @@ export async function dashboard(c: PoolClient, a: Actor, selected?: number) {
       )
     : await rows(
         loads +
-          ` WHERE y.state='active' AND ${permitted} AND (t.starts_on IS NULL OR (now() AT TIME ZONE y.zone)::date BETWEEN t.starts_on AND t.ends_on) AND EXISTS (SELECT FROM enrolments e WHERE e.student=$1 AND e.room=t.room AND departed IS NULL
+          ` WHERE y.state='active' AND ${permitted} AND EXISTS (SELECT FROM enrolments e WHERE e.student=$1 AND e.room=t.room AND departed IS NULL
  AND (t.subgroup='' OR EXISTS(SELECT FROM group_members g WHERE g.load=t.id AND g.enrolment=e.id)))`,
         a.id,
       )
@@ -389,7 +396,7 @@ export async function dashboard(c: PoolClient, a: Actor, selected?: number) {
   const history =
     teacher && current
       ? await rows(
-          'SELECT revision,operation,stamp FROM plan_versions WHERE load=$1 ORDER BY revision DESC',
+          'SELECT revision,operation,stamp,import_batch FROM plan_versions WHERE load=$1 ORDER BY revision DESC',
           selected,
         )
       : []

@@ -157,6 +157,9 @@ if ($('plan')) {
     }
     message('Документ готов')
   })
+  if ($('undoImport'))
+    $('undoImport').onclick = () =>
+      confirm('Вернуть все классы этой партии к состоянию до импорта?') && refresh({ op: 'undoImport' })
   if ($('archive'))
     $('archive').onclick = () =>
       refresh({ op: 'archive', archived: $('archive').dataset.state === 'true' })
@@ -179,7 +182,15 @@ if ($('plan')) {
       box.append(element('h3', g.label))
       if (g.changes) {
         box.append(element('p', 'Новых уроков · ' + g.rows.length))
-        for (const text of g.changes) box.append(element('p', text))
+        for (const [i, text] of g.changes.entries()) {
+          const label = element('label', 'Заменить · ' + text)
+          const input = element('input', '')
+          input.type = 'checkbox'
+          input.dataset.replace = g.load
+          input.value = g.candidates[i]
+          label.prepend(input)
+          box.append(label)
+        }
       }
       for (const x of g.rows)
         box.append(
@@ -191,7 +202,7 @@ if ($('plan')) {
           ),
         )
     }
-    if (groups.some((g) => g.changes && !g.rows.length)) {
+    if (groups.some((g) => g.changes && !g.changes.length && !g.rows.length)) {
       box.append(element('p', 'Для подтверждения в каждом выбранном классе нужны новые номера уроков.'))
       box.scrollIntoView()
       return
@@ -486,6 +497,11 @@ function setupImport(load, preview) {
     preview(
       results.map((g) => ({ ...g, label: g.label + ' · ' + g.hours + ' из ' + g.expected + ' ч' })),
       async () => {
+        for (const target of body.targets)
+          target.replace = Array.from(
+            document.querySelectorAll('[data-replace="' + target.load + '"]:checked'),
+            (el) => Number(el.value),
+          )
         await post('/cabinet/import', { ...body, confirm: true })
         location.reload()
       },

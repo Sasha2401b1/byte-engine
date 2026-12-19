@@ -73,6 +73,18 @@ async function group(t: import('node:test').TestContext) {
   }
   const structure = (body: unknown, status = 200) =>
     ctx.request('/cabinet/structure', 'POST', body, admin, status)
+  const calendar = async () => {
+    const dates = (
+      await ctx.db.query("SELECT (now() AT TIME ZONE 'Europe/Moscow')::date::text AS today")
+    ).rows[0]
+    const range = (
+      await ctx.db.query(
+        'UPDATE school_years SET starts=$1::date-30,ends=$1::date+100 WHERE id=1 RETURNING starts::text,ends::text',
+        [dates.today],
+      )
+    ).rows[0]
+    Object.assign(workload, range)
+  }
   const workload = {
     op: 'workload',
     load: 1,
@@ -90,14 +102,18 @@ async function group(t: import('node:test').TestContext) {
     admin,
     structure,
     workload,
+    calendar,
     editor: await session(2),
     a: await session(3),
     b: await session(4),
   }
 }
 test('Переименование, архив, выпуск, сроки и отзыв совместной нагрузки', async (t) => {
-  const { ctx, admin, structure, workload, editor } = await group(t)
+  const { ctx, admin, structure, workload, editor, calendar } = await group(t)
+  await calendar()
   const entry = (status = 200) => ctx.request('/cabinet?load=1', 'GET', undefined, editor, status)
+  await entry(403)
+  await structure({ ...workload, ends: workload.starts })
   await entry(403)
   await structure(workload)
   assert.match((await entry()).body, /7-А/)
@@ -133,6 +149,7 @@ test('Переименование, архив, выпуск, сроки и от
     { op: 'assign', room: 2, teacher: 2, subject: 'it', subgroup: '', weekly: 2, hours: 68 },
     403,
   )
+  await ctx.db.query("UPDATE school_years SET starts='2026-09-01',ends='2027-05-31' WHERE id=1")
   const p = {
     op: 'period',
     year: 1,
@@ -148,7 +165,8 @@ test('Переименование, архив, выпуск, сроки и от
 })
 
 test('Два преподавателя объединяют независимые правки и разрешают конфликт одной темы', async (t) => {
-  const { ctx, admin, structure, workload, editor } = await group(t)
+  const { ctx, admin, structure, workload, editor, calendar } = await group(t)
+  await calendar()
   await structure(workload)
   const sync = async (user: typeof editor, rev: number, fields: object, extra = {}) =>
     (
@@ -272,4 +290,39 @@ test('Закрытый PDF доступен только после открыт
   await get(a, 403)
   await ctx.request('/cabinet/revoke-file', 'POST', { key: id, load: 1 }, admin)
   await get(admin, 403)
+})
+test('Повторная загрузка, выбранная замена и атомарный откат партии', async (t) => {
+  const { ctx, admin } = await group(t)
+  const upload = (title: string, rev: number) =>
+    ctx.request(
+      '/cabinet/import',
+      'POST',
+      {
+        targets: [1, 2].map((load) => ({
+          load,
+          rev,
+          replace: [1],
+          columns: { number: 0, title: 1, hours: 2, date: 3 },
+        })),
+        table: [['1', title, '1', rev ? '02.09.2026' : '01.09.2026']],
+        start: 1,
+        confirm: true,
+      },
+      admin,
+    )
+  await upload('Первый', 0)
+  await upload('Исправленный', 1)
+  const latest = async () =>
+    (
+      await ctx.db.query(
+        'SELECT DISTINCT ON(load) content FROM plan_versions ORDER BY load,revision DESC',
+      )
+    ).rows.map((r) => r.content[0])
+  assert.ok((await latest()).every((x) => x.title === 'Исправленный' && x.date === '2026-09-01'))
+  await ctx.request('/cabinet/plan', 'POST', { op: 'undoImport', load: 1, rev: 2 }, admin)
+  assert.ok((await latest()).every((x) => x.title === 'Первый'))
+  await upload('Третий', 3)
+  await ctx.request('/cabinet/plan', 'POST', { op: 'save', load: 2, rev: 4, rows: [] }, admin)
+  await ctx.request('/cabinet/plan', 'POST', { op: 'undoImport', load: 1, rev: 4 }, admin, 409)
+  assert.equal((await latest())[0].title, 'Третий')
 })
