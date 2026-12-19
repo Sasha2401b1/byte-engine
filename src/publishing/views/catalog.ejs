@@ -1,0 +1,4 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title><%= theme %></title><h1><%= theme %></h1>
+<% for(const card of cards){ %><article><h2><a href="/collection/<%= card.id %>.html"><%= card.title %></a></h2><p><%= card.description %></p></article><% } %>
+</html>
