@@ -7,6 +7,11 @@ import { Problem } from '../core/config.ts'
 export const id = z.coerce.number().int().positive().max(2147483647)
 const name = z.string().trim().min(1).max(100)
 const range = { starts: z.iso.date(), ends: z.iso.date() }
+const label = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^(?:[1-9]|1[01])(?:[ -]?[А-ЯЁ])?$/)
 const action = z.discriminatedUnion('op', [
   z.object({
     op: z.literal('year'),
@@ -30,11 +35,7 @@ const action = z.discriminatedUnion('op', [
   z.object({
     op: z.literal('room'),
     year: id,
-    label: z
-      .string()
-      .trim()
-      .toUpperCase()
-      .regex(/^(?:[1-9]|1[01])(?:[ -]?[А-ЯЁ])?$/),
+    label,
     mentor: z.union([z.literal(''), id]),
   }),
   z.object({
@@ -51,6 +52,44 @@ const action = z.discriminatedUnion('op', [
     room: id,
     students: z.array(id).min(1).max(500),
     remove: z.boolean(),
+  }),
+  z.object({
+    op: z.literal('classEdit'),
+    room: id,
+    label,
+    mentor: z.union([z.literal(''), id]),
+    archived: z.boolean(),
+  }),
+  z.object({
+    op: z.literal('workload'),
+    load: id,
+    teacher: id,
+    editors: z.array(id).max(25),
+    weekly: id.max(60),
+    hours: id.max(2000),
+    subgroup: z.string().trim().max(60),
+    suspended: z.boolean(),
+    ...range,
+  }),
+  z.object({ op: z.literal('graduate'), room: id }),
+  z.object({
+    op: z.literal('periodEdit'),
+    year: id,
+    period: id,
+    name,
+    ...range,
+    closed: z.boolean(),
+    remove: z.boolean(),
+  }),
+  z.object({
+    op: z.literal('subjectEdit'),
+    key: name,
+    name,
+    abbreviation: z.string().trim().max(40),
+    description: z.string().trim().max(1000),
+    first: id.max(11),
+    last: id.max(11),
+    active: z.boolean(),
   }),
   z.object({ op: z.literal('members'), load: id, students: z.array(id).max(500) }),
 ])
@@ -71,6 +110,12 @@ export async function structure(c: PoolClient, a: Actor, input: unknown) {
       "SELECT FROM memberships JOIN accounts ON id=account WHERE account=$1 AND role=$2 AND site=1 AND status='active' FOR SHARE",
       [account, r],
     )
+  if (d.op === 'subjectEdit')
+    return one(
+      c,
+      'UPDATE subjects SET name=$2,abbreviation=$3,description=$4,first_grade=$5,last_grade=$6,active=$7 WHERE id=$1 RETURNING id',
+      [d.key, d.name, d.abbreviation, d.description, d.first, d.last, d.active],
+    )
   if (d.op === 'subject') return c.query('INSERT INTO subjects(id,name) VALUES($1,$2)', [d.key, d.name])
   if (d.op === 'year') {
     await one(c, 'SELECT FROM pg_timezone_names WHERE name=$1', [d.zone])
@@ -83,7 +128,7 @@ export async function structure(c: PoolClient, a: Actor, input: unknown) {
       await one(c, 'SELECT FROM school_years WHERE id=$1 AND ends<$2 FOR SHARE', [d.source, d.starts])
       await c.query(
         `INSERT INTO school_classes(year,grade,letter,mentor)
-       SELECT $1,grade+$2,letter,mentor FROM school_classes WHERE year=$3 AND grade+$2<=11`,
+       SELECT $1,grade+$2,letter,mentor FROM school_classes WHERE year=$3 AND NOT archived AND grade+$2<=11`,
         [year.id, d.promote ? 1 : 0, d.source],
       )
       if (d.promote)
@@ -115,7 +160,72 @@ export async function structure(c: PoolClient, a: Actor, input: unknown) {
     "SELECT starts::text,ends::text FROM school_years WHERE id=$1 AND state<>'archive' FOR SHARE",
     [year],
   )
+  if (room?.archived && d.op !== 'classEdit') throw new Problem(409, 'Класс в архиве')
+  async function checkYear() {
+    const affected = await c.query(
+      'SELECT t.id FROM teaching t JOIN school_classes r ON r.id=t.room WHERE r.year=$1',
+      [year],
+    )
+    for (const l of affected.rows) await checkTimetable(c, l.id)
+  }
   switch (d.op) {
+    case 'graduate':
+      if (room!.grade !== 11) throw new Problem(400, 'Выпуск доступен только в 11 классе')
+      await c.query(
+        'UPDATE enrolments SET departed=now(),graduated=true WHERE room=$1 AND departed IS NULL',
+        [d.room],
+      )
+      return c.query('UPDATE school_classes SET archived=true WHERE id=$1', [d.room])
+    case 'classEdit':
+      await lockTimetable(c)
+      if (d.mentor) await role(d.mentor, 'Teacher')
+      await c.query('UPDATE school_classes SET grade=$2,letter=$3,mentor=$4,archived=$5 WHERE id=$1', [
+        d.room,
+        parseInt(d.label),
+        d.label.replace(/[0-9 -]/g, ''),
+        d.mentor || null,
+        d.archived,
+      ])
+      if (!d.archived) await checkYear()
+      return
+    case 'workload': {
+      const previous = await one(c, 'SELECT * FROM teaching WHERE id=$1 FOR UPDATE', [d.load])
+      await lockTimetable(c)
+      if (d.starts < y.starts || d.ends > y.ends || d.starts > d.ends)
+        throw new Problem(400, 'Проверьте сроки назначения')
+      if (Boolean(previous.subgroup) !== Boolean(d.subgroup))
+        throw new Problem(
+          409,
+          'Для смены состава между группой и целым классом создайте новое назначение',
+        )
+      await role(d.teacher, 'Teacher')
+      await c.query(
+        'UPDATE teaching SET teacher=$2,weekly=$3,hours=$4,subgroup=$5,suspended=$6,starts_on=$7,ends_on=$8 WHERE id=$1',
+        [d.load, d.teacher, d.weekly, d.hours, d.subgroup, d.suspended, d.starts, d.ends],
+      )
+      await c.query('DELETE FROM teaching_team WHERE load=$1', [d.load])
+      for (const editor of new Set(d.editors)) {
+        if (editor === d.teacher) continue
+        await role(editor, 'Teacher')
+        await c.query('INSERT INTO teaching_team VALUES($1,$2)', [d.load, editor])
+      }
+      await checkTimetable(c, d.load)
+      return
+    }
+    case 'periodEdit':
+      await lockTimetable(c)
+      if (d.remove)
+        await one(c, 'DELETE FROM school_periods WHERE id=$1 AND year=$2 RETURNING id', [d.period, year])
+      else {
+        if (d.starts < y.starts || d.ends > y.ends) throw new Problem(400, 'Период вне учебного года')
+        await one(
+          c,
+          'UPDATE school_periods SET starts=$3,ends=$4,name=$5,closed=$6 WHERE id=$1 AND year=$2 RETURNING id',
+          [d.period, year, d.starts, d.ends, d.name, d.closed],
+        )
+      }
+      await checkYear()
+      return
     case 'period':
       if (d.starts < y.starts || d.ends > y.ends) throw new Problem(400, 'Период вне учебного года')
       return c.query('INSERT INTO school_periods(year,name,starts,ends,closed) VALUES($1,$2,$3,$4,$5)', [
@@ -134,6 +244,11 @@ export async function structure(c: PoolClient, a: Actor, input: unknown) {
         d.mentor || null,
       ])
     case 'assign':
+      await one(
+        c,
+        'SELECT FROM subjects WHERE id=$1 AND active AND $2 BETWEEN first_grade AND last_grade',
+        [d.subject, room!.grade],
+      )
       await role(d.teacher, 'Teacher')
       return c.query(
         'INSERT INTO teaching(room,subject,teacher,weekly,hours,subgroup) VALUES($1,$2,$3,$4,$5,$6)',
@@ -166,8 +281,9 @@ export async function structure(c: PoolClient, a: Actor, input: unknown) {
   }
 }
 
-export const loads = `SELECT t.*,r.year,r.grade,r.grade||CASE WHEN r.letter='' THEN '' ELSE '-'||r.letter END AS label,
- y.name AS school,y.state,y.days,y.starts::text,y.ends::text,(now() AT TIME ZONE y.zone)::date::text AS today,
+const permitted = `NOT r.archived AND NOT t.suspended`
+export const loads = `SELECT t.*,r.archived room_archived,ARRAY(SELECT teacher FROM teaching_team WHERE load=t.id) editors,r.year,r.grade,r.grade||CASE WHEN r.letter='' THEN '' ELSE '-'||r.letter END AS label,
+ y.name AS school,CASE WHEN r.archived OR t.suspended THEN 'archive' ELSE y.state END state,y.days,coalesce(t.starts_on,y.starts)::text starts,coalesce(t.ends_on,y.ends)::text ends,y.starts::text year_start,y.ends::text year_end,(now() AT TIME ZONE y.zone)::date::text AS today,
  s.name,coalesce(v.revision,0) rev,coalesce(v.content,'[]') lessons,coalesce(v.archived,false) archived,v.programme
  FROM teaching t JOIN school_classes r ON r.id=t.room JOIN school_years y ON y.id=r.year
  JOIN subjects s ON s.id=t.subject
@@ -175,11 +291,17 @@ export const loads = `SELECT t.*,r.year,r.grade,r.grade||CASE WHEN r.letter='' T
 export async function editable(c: PoolClient, a: Actor, load: number, write = true) {
   await one(
     c,
-    'SELECT FROM teaching t JOIN school_classes r ON r.id=t.room JOIN school_years y ON y.id=r.year WHERE t.id=$1 FOR UPDATE OF t FOR SHARE OF y',
+    'SELECT FROM teaching t JOIN school_classes r ON r.id=t.room JOIN school_years y ON y.id=r.year WHERE t.id=$1 FOR UPDATE OF t FOR SHARE OF y,r',
     [load],
   )
   const row = await one(c, loads + ' WHERE t.id=$1', [load])
-  requireAccess(owner(a) || (a.roles.includes('Teacher') && row.teacher === a.id))
+  requireAccess(
+    owner(a) ||
+      (a.roles.includes('Teacher') &&
+        !row.suspended &&
+        !row.room_archived &&
+        (row.teacher === a.id || row.editors.includes(a.id))),
+  )
   if (write && row.state === 'archive') throw new Problem(409, 'Учебный год в архиве')
   return row
 }
@@ -191,13 +313,14 @@ export async function dashboard(c: PoolClient, a: Actor, selected?: number) {
   const rows = async (sql: string, ...args: unknown[]) => (await c.query(sql, args)).rows
   const list = teacher
     ? await rows(
-        loads + ' WHERE $1 OR t.teacher=$2 ORDER BY y.starts DESC,r.grade,r.letter,t.id',
+        loads +
+          ` WHERE $1 OR (${permitted} AND (t.teacher=$2 OR EXISTS(SELECT FROM teaching_team WHERE load=t.id AND teacher=$2))) ORDER BY y.starts DESC,r.grade,r.letter,t.id`,
         admin,
         a.id,
       )
     : await rows(
         loads +
-          ` WHERE y.state='active' AND EXISTS (SELECT FROM enrolments e WHERE e.student=$1 AND e.room=t.room AND departed IS NULL
+          ` WHERE y.state='active' AND ${permitted} AND (t.starts_on IS NULL OR (now() AT TIME ZONE y.zone)::date BETWEEN t.starts_on AND t.ends_on) AND EXISTS (SELECT FROM enrolments e WHERE e.student=$1 AND e.room=t.room AND departed IS NULL
  AND (t.subgroup='' OR EXISTS(SELECT FROM group_members g WHERE g.load=t.id AND g.enrolment=e.id)))`,
         a.id,
       )

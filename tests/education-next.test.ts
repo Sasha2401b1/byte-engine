@@ -52,3 +52,96 @@ test('Многострочные заголовки Excel, объединённ�
 const seed = `INSERT INTO school_years(name,starts,ends,days,zone,state) VALUES('2026','2026-09-01','2027-05-31',5,'Europe/Moscow','active');
 INSERT INTO school_classes(year,grade,letter) VALUES(1,7,'А'),(1,7,'Б');
 INSERT INTO teaching(room,subject,teacher,subgroup,weekly,hours) VALUES(1,'it',1,'',1,34),(2,'it',1,'',1,34)`
+async function group(t: import('node:test').TestContext) {
+  const ctx = await setup(t),
+    admin = await ctx.login()
+  await ctx.db.query(
+    seed +
+      `;
+ INSERT INTO accounts(login,status) VALUES('editorTwo','active'),('pupilOne','active'),('pupilTwo','active');
+ INSERT INTO memberships VALUES(2,1,'Teacher'),(3,1,'Student'),(4,1,'Student');
+ INSERT INTO enrolments(year,room,student) VALUES(1,1,3),(1,2,4)`,
+  )
+  async function session(id: number) {
+    const key = randomUUID()
+    await ctx.db.query(
+      "INSERT INTO sessions(administrator,digest,expires_at) VALUES($1,$2,now()+interval '1 hour')",
+      [id, digest(key)],
+    )
+    return { cookie: '__Host-byte=' + key, 'x-csrf-token': digest('csrf:' + key) }
+  }
+  const structure = (body: unknown, status = 200) =>
+    ctx.request('/cabinet/structure', 'POST', body, admin, status)
+  const workload = {
+    op: 'workload',
+    load: 1,
+    teacher: 1,
+    editors: [2],
+    subgroup: '',
+    weekly: 2,
+    hours: 68,
+    starts: '2026-09-01',
+    ends: '2027-05-31',
+    suspended: false,
+  }
+  return {
+    ctx,
+    admin,
+    structure,
+    workload,
+    editor: await session(2),
+    a: await session(3),
+    b: await session(4),
+  }
+}
+test('Переименование, архив, выпуск, сроки и отзыв совместной нагрузки', async (t) => {
+  const { ctx, admin, structure, workload, editor } = await group(t)
+  const entry = (status = 200) => ctx.request('/cabinet?load=1', 'GET', undefined, editor, status)
+  await entry(403)
+  await structure(workload)
+  assert.match((await entry()).body, /7-А/)
+  await ctx.request('/cabinet?load=2', 'GET', undefined, editor, 403)
+  await structure({ ...workload, suspended: true })
+  await entry(403)
+  await structure(workload)
+  const change = { op: 'classEdit', room: 1, label: '11-В', mentor: 2, archived: false }
+  await structure(change)
+  assert.match((await entry()).body, /11-В/)
+  await structure({ ...change, archived: true })
+  await entry(403)
+  await structure(change)
+  await structure({ ...workload, editors: [] })
+  await entry(403)
+  await structure({ op: 'graduate', room: 1 })
+  assert.equal(
+    (await ctx.db.query('SELECT FROM enrolments WHERE graduated AND departed IS NOT NULL')).rowCount,
+    1,
+  )
+  await ctx.request('/cabinet', 'GET', undefined, admin)
+  await structure({
+    op: 'subjectEdit',
+    key: 'it',
+    name: 'Информатика',
+    abbreviation: 'Инф.',
+    description: 'Описание',
+    first: 5,
+    last: 11,
+    active: false,
+  })
+  await structure(
+    { op: 'assign', room: 2, teacher: 2, subject: 'it', subgroup: '', weekly: 2, hours: 68 },
+    403,
+  )
+  const p = {
+    op: 'period',
+    year: 1,
+    name: 'Каникулы',
+    starts: '2026-11-02',
+    ends: '2026-11-05',
+    closed: true,
+  }
+  await structure(p)
+  await structure({ ...p, op: 'periodEdit', period: 1, remove: false, ends: '2026-11-06' })
+  await structure({ ...p, op: 'periodEdit', period: 1, remove: true })
+  assert.equal((await ctx.db.query('SELECT FROM school_periods')).rowCount, 0)
+})

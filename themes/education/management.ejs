@@ -2,6 +2,7 @@
 const teachers=people.filter(p=>p.role==='Teacher')
 const roomName=r=>r.name+' · '+r.grade+r.letter %>
 <details class="surface"><summary>Управление обучением</summary>
+<%- include("settings",{years,rooms,periods,people,subjects,teachers,roomName,title}) %>
 <p>Учётные записи и роли назначаются в <a href="<%= base %>">панели владельца</a>.</p>
 <h3>Учебные годы</h3>
 <% for(const y of years){ %>
@@ -30,7 +31,7 @@ const roomName=r=>r.name+' · '+r.grade+r.letter %>
 <details><summary><%= op==='assign'?'Нагрузка и подгруппы':'Зачисление, перевод и отчисление' %></summary>
 <form data-op="<%= op %>"><label>Класс<select name="room" required><% for(const r of rooms){ %><option value="<%= r.id %>"><%= roomName(r) %></option><% } %></select></label>
 <% if(op==='assign'){ %>
-<label>Предмет<select name="subject"><% for(const s of subjects){ %><option value="<%= s.id %>"><%= s.name %></option><% } %></select></label>
+<label>Предмет<select name="subject"><% for(const s of subjects.filter(s=>s.active)){ %><option value="<%= s.id %>"><%= s.name %></option><% } %></select></label>
 <label>Преподаватель<select name="teacher"><% for(const t of teachers){ %><option value="<%= t.id %>"><%= t.login %></option><% } %></select></label>
 <label>Группа, если есть<input name="subgroup"></label><label>Часов в неделю<input type="number" min="1" name="weekly" required></label>
 <label>Часов в год<input type="number" min="1" name="hours" required></label><button>Назначить</button>
@@ -42,5 +43,5 @@ const roomName=r=>r.name+' · '+r.grade+r.letter %>
 <% for(const p of roster.filter(p=>p.room===l.room&&!p.departed&&p.student)){ %><label><input type="checkbox" name="students" value="<%= p.student %>" <%= p.groups.includes(l.id)?'checked':'' %>><%= p.login %></label><% } %>
 <button>Обновить группу</button></form></details><% } %>
 <details><summary>История зачисления</summary>
-<% for(const p of roster){ %><p><%= roomName(rooms.find(r=>r.id===p.room)) %> · <%= p.login||'Удалён' %> · <%= p.joined.toLocaleDateString('ru') %> — <%= p.departed?.toLocaleDateString('ru')||'учится' %></p><% } %></details>
+<% for(const p of roster){ %><p><%= roomName(rooms.find(r=>r.id===p.room)) %> · <%= p.login||'Удалён' %> · <%= p.joined.toLocaleDateString('ru') %> — <%= p.graduated?'Выпуск':p.departed?.toLocaleDateString('ru')||'учится' %></p><% } %></details>
 </details>

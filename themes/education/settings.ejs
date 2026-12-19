@@ -1,0 +1,44 @@
+<details><summary>Изменить классы и оформить выпуск</summary>
+<% for(const r of rooms){ %>
+<form data-op="classEdit">
+<input type="hidden" name="room" value="<%= r.id %>">
+<label><%= roomName(r) %><input required name="label" value="<%= r.grade+r.letter %>"></label>
+<label>Руководитель<select name="mentor"><option value="">Не назначен</option>
+<% for(const t of teachers){ %><option value="<%= t.id %>" <%= t.id===r.mentor?'selected':'' %>><%= t.login %></option><% } %></select></label>
+<label><input name="archived" type="checkbox" <%= r.archived?'checked':'' %>> В архив</label>
+<button>Сохранить класс</button></form>
+<% if(r.grade===11&&!r.archived){ %><form data-op="graduate"><input type="hidden" name="room" value="<%= r.id %>"><button>Оформить выпуск · <%= roomName(r) %></button></form><% } } %>
+</details>
+<details><summary>Сроки, преподаватели и совместное ведение КТП</summary>
+<p>Соавторы получают доступ к плану, расписанию, закрытым файлам и составу этого назначения. Приостановка закрывает назначение для преподавателей и учеников.</p>
+<% for(const l of list){ %>
+<details><summary><%= title(l) %> · <%= l.suspended?'Приостановлено':people.find(p=>p.id===l.teacher)?.login %></summary>
+<form data-op="workload"><input type="hidden" name="load" value="<%= l.id %>">
+<label>Преподаватель<select name="teacher" required><option value="">Выберите</option><% for(const t of teachers){ %><option value="<%= t.id %>" <%= t.id===l.teacher?'selected':'' %>><%= t.login %></option><% } %></select></label>
+<label>Группа<input name="subgroup" value="<%= l.subgroup %>" <%= l.subgroup?'required':'readonly' %>></label>
+<label>Часов в неделю<input type="number" name="weekly" required min="1" value="<%= l.weekly %>"></label>
+<label>Часов в год<input type="number" name="hours" required min="1" value="<%= l.hours %>"></label>
+<% for(const key of ['starts','ends']){ %><label><%= key==='starts'?'С':'По' %><input type="date" name="<%= key %>" required min="<%= l.year_start %>" max="<%= l.year_end %>" value="<%= l[key] %>"></label><% } %>
+<label>Соавторы<select name="editors" multiple><% for(const t of teachers){ %><option value="<%= t.id %>" <%= l.editors.includes(t.id)?'selected':'' %>><%= t.login %></option><% } %></select></label>
+<label><input type="checkbox" name="suspended" <%= l.suspended?'checked':'' %>> Приостановить</label>
+<button>Обновить нагрузку</button></form></details><% } %>
+</details>
+<details><summary>Исправить периоды</summary>
+<% for(const p of periods){ %><form data-op="periodEdit">
+<input type="hidden" name="year" value="<%= p.year %>"><input type="hidden" name="period" value="<%= p.id %>">
+<label><%= years.find(y=>y.id===p.year).name %><input name="name" required value="<%= p.name %>"></label>
+<label>С<input type="date" name="starts" required value="<%= p.starts %>"></label>
+<label>По<input type="date" name="ends" required value="<%= p.ends %>"></label>
+<label><input type="checkbox" name="closed" <%= p.closed?'checked':'' %>> Без занятий</label>
+<label><input type="checkbox" name="remove"> Удалить период</label>
+<button>Применить</button></form><% } %></details>
+<details><summary>Справочник предметов</summary>
+<% for(const s of subjects){ %><details><summary><%= s.name %></summary><form data-op="subjectEdit">
+<input type="hidden" name="key" value="<%= s.id %>">
+<label>Название<input name="name" required value="<%= s.name %>"></label>
+<label>Сокращение<input name="abbreviation" value="<%= s.abbreviation %>"></label>
+<label>Описание<textarea name="description"><%= s.description %></textarea></label>
+<label>С класса<input type="number" name="first" min="1" max="11" required value="<%= s.first_grade %>"></label>
+<label>По класс<input type="number" name="last" min="1" max="11" required value="<%= s.last_grade %>"></label>
+<label><input type="checkbox" name="active" <%= s.active?'checked':'' %>> Разрешить новые назначения</label>
+<button>Сохранить предмет</button></form></details><% } %></details>

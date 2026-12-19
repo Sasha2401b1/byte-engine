@@ -69,6 +69,14 @@ if ($('logout'))
 for (const f of document.querySelectorAll('[data-op]'))
   submit(f, async (data, b) => {
     const op = f.dataset.op
+    for (const key of ['archived', 'active', 'suspended', 'closed', 'remove'])
+      if (f.elements.namedItem(key)) data[key] = !!data[key]
+    if (op === 'workload') data.editors = new FormData(f).getAll('editors')
+    if (
+      ['graduate', 'workload', 'classEdit', 'periodEdit'].includes(op) &&
+      !confirm('Подтвердите изменения. Состав и права вступят в силу сразу.')
+    )
+      return
     if (op === 'year') {
       data.promote = !!data.promote
       if (data.promote && !data.source) return message('Выберите исходный год для перевода')
