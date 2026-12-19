@@ -18,7 +18,12 @@ function column(ref: string) {
   return i - 1
 }
 // Извлекаем только текст таблиц. Ссылки и встроенные объекты не открываются.
-function xml(data: string, kind: 'word' | 'sheet' | 'shared', shared: string[]) {
+function xml(
+  data: string,
+  kind: 'word' | 'sheet' | 'shared',
+  shared: string[],
+  budget = { chars: 3000000 },
+) {
   const tables: Table[] = [],
     parser = new SaxesParser()
   let depth = 0,
@@ -38,6 +43,7 @@ function xml(data: string, kind: 'word' | 'sheet' | 'shared', shared: string[]) 
     check(!['f', 'fldSimple', 'instrText', 'altChunk'].includes(n))
     if (kind === 'word') {
       if (n === 'tbl') {
+        check(tables.length < 30)
         check(!inside)
         inside = true
         table = []
@@ -64,7 +70,12 @@ function xml(data: string, kind: 'word' | 'sheet' | 'shared', shared: string[]) 
         if (line && last && first.replace(/[A-Z]/g, '') === last.replace(/[A-Z]/g, '')) {
           const start = column(first),
             end = column(last)
-          for (let i = start + 1; i <= end; i++) line[i] ||= line[start]
+          for (let i = start + 1; i <= end; i++)
+            if (!line[i] && line[start]) {
+              budget.chars -= line[start].length
+              check(budget.chars >= 0)
+              line[i] = line[start]
+            }
         }
       }
     }
@@ -91,6 +102,8 @@ function xml(data: string, kind: 'word' | 'sheet' | 'shared', shared: string[]) 
     }
     if (n === 'row' || n === 'tr') {
       check(table.length < 1000)
+      budget.chars -= row.reduce((sum, v) => sum + v.length + 4, 0)
+      check(budget.chars >= 0)
       table.push(Array.from(row, (v) => v || ''))
     }
   })
@@ -138,6 +151,7 @@ export async function readTables(file: Buffer, ext: string) {
   } finally {
     zip.close()
   }
+  const budget = { chars: 3000000 }
   const shared: string[] = []
   if (parts.has('xl/sharedStrings.xml')) xml(parts.get('xl/sharedStrings.xml')!, 'shared', shared)
   const tables =
@@ -146,7 +160,7 @@ export async function readTables(file: Buffer, ext: string) {
       : [...parts]
           .filter(([p]) => p.startsWith('xl/worksheets/'))
           .sort(([a], [b]) => a.localeCompare(b, 'en', { numeric: true }))
-          .flatMap(([, s]) => xml(s, 'sheet', shared))
+          .flatMap(([, s]) => xml(s, 'sheet', shared, budget))
   check(tables.length && tables.length <= 30 && JSON.stringify(tables).length <= 3000000)
   return tables
 }

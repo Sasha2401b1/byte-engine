@@ -12,7 +12,8 @@ const roomName=r=>r.name+' · '+r.grade+r.letter %>
 <details><summary>Новый год</summary><form data-op="year">
 <label>Название<input name="name" required placeholder="2026–2027"></label><label>Начало<input type="date" name="starts" required></label><label>Конец<input type="date" name="ends" required></label>
 <label>Учебных дней<select name="days"><option>5</option><option>6</option></select></label>
-<label>Часовой пояс<input name="zone" required value="Europe/Moscow"></label><button>Добавить год</button></form></details>
+<label>Часовой пояс<input name="zone" required value="Europe/Moscow"></label><label>Скопировать классы и руководителей<select name="source"><option value="">Не копировать</option><% for(const y of years){ %><option value="<%= y.id %>"><%= y.name %></option><% } %></select></label>
+<label><input name="promote" type="checkbox"> Повысить параллель и перевести активных учеников 1–10 классов</label><button>Добавить год</button></form></details>
 <% for(const op of ['period','room']){ %>
 <details><summary><%= op==='room'?'Новый класс':'Период, каникулы или праздник' %></summary>
 <form data-op="<%= op %>"><label>Учебный год<select name="year" required><% for(const y of years.filter(y=>y.state!=='archive')){ %><option value="<%= y.id %>"><%= y.name %></option><% } %></select></label>

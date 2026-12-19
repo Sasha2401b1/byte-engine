@@ -30,15 +30,13 @@ export class Education implements Module {
         requireAccess(a)
         return dashboard(c, a, load)
       })
-      return res
-        .type('text/html')
-        .send(
-          await ejs.renderFile('themes/education/cabinet.ejs', {
-            ...data,
-            csrf: req.pageCsrf,
-            base: owner(req.actor) ? config.base : '',
-          }),
-        )
+      return res.type('text/html').send(
+        await ejs.renderFile('themes/education/cabinet.ejs', {
+          ...data,
+          csrf: req.pageCsrf,
+          base: owner(req.actor) ? config.base : '',
+        }),
+      )
     })
     app.get('/cabinet/export', async (req, res) => {
       const { load, format } = z.object({ load: id, format: z.enum(['csv', 'xlsx']) }).parse(req.query)

@@ -48,8 +48,7 @@ export async function importPlan(c: PoolClient, a: Actor, body: unknown) {
     if (scope && scope !== key)
       throw new Problem(400, 'Выберите одну параллель, предмет и преподавателя')
     scope = key
-    if (l.archived || l.lessons.length)
-      throw new Problem(409, 'Импорт доступен только в пустой план. Существующие правки сохранены')
+    if (l.archived) throw new Problem(409, 'Восстановите план из архива')
     const rows: Lesson[] = []
     let section = ''
     for (let i = start - 1; i < table.length; i++) {
@@ -91,15 +90,41 @@ export async function importPlan(c: PoolClient, a: Actor, body: unknown) {
     }
     if (!rows.length || !plan.safeParse(rows).success)
       throw new Problem(400, 'Нужно от 1 до 500 уроков без повторяющихся номеров')
-    const hours = rows.reduce((n, r) => n + r.hours, 0)
-    results.push({ label: l.label, rows, hours, expected: l.hours })
+    const current = plan.parse(l.lessons)
+    const changes: string[] = []
+    const additions: Lesson[] = []
+    for (const row of rows) {
+      const old = current.find((x) => x.number === row.number)
+      if (!old) {
+        additions.push(row)
+        continue
+      }
+      const differences = fields
+        .filter((k) => old[k] !== row[k])
+        .map((k) => String(old[k] || '—') + ' → ' + String(row[k] || '—'))
+      if (differences.length)
+        changes.push(
+          '№' + row.number + ' · сохранена текущая строка. Отличия в файле · ' + differences.join(', '),
+        )
+    }
+    const merged = plan.parse([...current, ...additions].sort((a, b) => a.number - b.number))
+    if (Buffer.byteLength(JSON.stringify(merged)) > 1500000)
+      throw new Problem(413, 'Уменьшите объём плана')
+    const hours = merged.reduce((n, r) => n + r.hours, 0)
+    results.push({ label: l.label, rows: additions, hours, expected: l.hours, changes })
     if (confirm) {
-      programme ??= (
-        await one(c, 'INSERT INTO programmes(content) VALUES($1) RETURNING id', [
-          JSON.stringify(rows.map(({ date, actual, fixed, ...base }) => base)),
-        ])
-      ).id
-      await version(c, a, l, rows, 'Импорт', programme)
+      if (!current.length)
+        programme ??= (
+          await one(c, 'INSERT INTO programmes(content) VALUES($1) RETURNING id', [
+            JSON.stringify(rows.map(({ date, actual, fixed, ...base }) => base)),
+          ])
+        ).id
+      if (!additions.length)
+        throw new Problem(
+          409,
+          'В ' + l.label + ' нет новых номеров уроков. Уберите этот класс из партии',
+        )
+      await version(c, a, l, merged, 'Импорт', current.length ? l.programme : programme)
     }
   }
   return { results }

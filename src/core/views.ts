@@ -13,7 +13,7 @@ type Templates = {
   studio: { csrf: string }
   openai: { csrf: string }
   network: { csrf: string }
-  catalog: { cards: Card[]; original: string; legacy: boolean }
+  catalog: { education: boolean; cards: Card[]; original: string; legacy: boolean }
   comic: {
     id: string
     title: string

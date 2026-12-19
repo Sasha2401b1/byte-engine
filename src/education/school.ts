@@ -1,3 +1,4 @@
+import { checkTimetable, lockTimetable } from './calendar.ts'
 import { z } from 'zod'
 import type { PoolClient } from 'pg'
 import { owner, type Actor } from '../auth/access.ts'
@@ -13,9 +14,18 @@ const action = z.discriminatedUnion('op', [
     ...range,
     days: z.coerce.number().int().min(5).max(6),
     zone: name,
+    source: z.union([z.literal(''), id]).default(''),
+    promote: z.boolean().default(false),
   }),
   z.object({ op: z.literal('state'), year: id, state: z.enum(['active', 'archive']) }),
-  z.object({ op: z.literal('subject'), name, key: z.string().regex(/^[a-z][a-z0-9_-]{0,39}$/) }),
+  z.object({
+    op: z.literal('subject'),
+    name,
+    key: z
+      .string()
+      .regex(/^[a-z][a-z0-9_-]{0,39}$/)
+      .refine((k) => !['comics', 'all', 'constructor'].includes(k)),
+  }),
   z.object({ op: z.literal('period'), year: id, name, ...range, closed: z.boolean() }),
   z.object({
     op: z.literal('room'),
@@ -64,13 +74,29 @@ export async function structure(c: PoolClient, a: Actor, input: unknown) {
   if (d.op === 'subject') return c.query('INSERT INTO subjects(id,name) VALUES($1,$2)', [d.key, d.name])
   if (d.op === 'year') {
     await one(c, 'SELECT FROM pg_timezone_names WHERE name=$1', [d.zone])
-    return c.query('INSERT INTO school_years(name,starts,ends,days,zone) VALUES($1,$2,$3,$4,$5)', [
-      d.name,
-      d.starts,
-      d.ends,
-      d.days,
-      d.zone,
-    ])
+    const year = await one(
+      c,
+      'INSERT INTO school_years(name,starts,ends,days,zone) VALUES($1,$2,$3,$4,$5) RETURNING id',
+      [d.name, d.starts, d.ends, d.days, d.zone],
+    )
+    if (d.source) {
+      await one(c, 'SELECT FROM school_years WHERE id=$1 AND ends<$2 FOR SHARE', [d.source, d.starts])
+      await c.query(
+        `INSERT INTO school_classes(year,grade,letter,mentor)
+       SELECT $1,grade+$2,letter,mentor FROM school_classes WHERE year=$3 AND grade+$2<=11`,
+        [year.id, d.promote ? 1 : 0, d.source],
+      )
+      if (d.promote)
+        await c.query(
+          `INSERT INTO enrolments(year,room,student)
+       SELECT n.year,n.id,e.student FROM school_classes r JOIN school_classes n ON n.year=$1 AND n.grade=r.grade+1 AND n.letter=r.letter
+       JOIN enrolments e ON e.room=r.id AND e.departed IS NULL
+       JOIN accounts a ON a.id=e.student AND a.status='active'
+       JOIN memberships m ON m.account=a.id AND m.site=1 AND m.role='Student' WHERE r.year=$2`,
+          [year.id, d.source],
+        )
+    }
+    return
   }
   if (d.op === 'state') {
     await c.query('LOCK TABLE school_years IN SHARE ROW EXCLUSIVE MODE')
@@ -128,6 +154,7 @@ export async function structure(c: PoolClient, a: Actor, input: unknown) {
       }
       break
     case 'members':
+      await lockTimetable(c)
       await one(c, "SELECT FROM teaching WHERE id=$1 AND subgroup<>''", [d.load])
       await c.query('DELETE FROM group_members WHERE load=$1', [d.load])
       const inserted = await c.query(
@@ -135,6 +162,7 @@ export async function structure(c: PoolClient, a: Actor, input: unknown) {
         [d.load, room!.id, d.students],
       )
       if (inserted.rowCount !== d.students.length) throw new Problem(400, 'Проверьте состав класса')
+      await checkTimetable(c, d.load)
   }
 }
 
@@ -145,7 +173,11 @@ export const loads = `SELECT t.*,r.year,r.grade,r.grade||CASE WHEN r.letter='' T
  JOIN subjects s ON s.id=t.subject
  LEFT JOIN LATERAL (SELECT * FROM plan_versions WHERE load=t.id ORDER BY revision DESC LIMIT 1) v ON true`
 export async function editable(c: PoolClient, a: Actor, load: number, write = true) {
-  await one(c, 'SELECT FROM teaching WHERE id=$1 FOR UPDATE', [load])
+  await one(
+    c,
+    'SELECT FROM teaching t JOIN school_classes r ON r.id=t.room JOIN school_years y ON y.id=r.year WHERE t.id=$1 FOR UPDATE OF t FOR SHARE OF y',
+    [load],
+  )
   const row = await one(c, loads + ' WHERE t.id=$1', [load])
   requireAccess(owner(a) || (a.roles.includes('Teacher') && row.teacher === a.id))
   if (write && row.state === 'archive') throw new Problem(409, 'Учебный год в архиве')
@@ -171,6 +203,10 @@ export async function dashboard(c: PoolClient, a: Actor, selected?: number) {
       )
   const current = list.find((l) => l.id === selected)
   if (selected) requireAccess(current)
+  const slots = await rows(
+    'SELECT s.*,s.begins::text,s.finishes::text FROM school_slots s WHERE load=ANY($1) ORDER BY s.weekday,s.begins',
+    list.map((l) => l.id),
+  )
   for (const l of list) {
     if (!teacher)
       l.lessons = l.archived
@@ -185,11 +221,30 @@ export async function dashboard(c: PoolClient, a: Actor, selected?: number) {
               materials,
               type,
             }))
-    l.slots = await rows(
-      'SELECT *,begins::text,finishes::text FROM school_slots WHERE load=$1 ORDER BY weekday,school_slots.begins',
-      l.id,
-    )
+    l.slots = slots.filter((s) => s.load === l.id)
   }
+  const changes = await rows(
+    `SELECT s.load,s.period,x.original::text,x.replacement::text,x.substitute IS NOT NULL AS replaced FROM school_changes x JOIN school_slots s ON s.id=x.slot WHERE s.load=ANY($1) ORDER BY x.original`,
+    list.map((l) => l.id),
+  )
+  const substitutions = teacher
+    ? await rows(
+        `SELECT m.scheduled::text,m.period,m.location,r.grade,r.letter,s.name
+ FROM school_meetings m JOIN school_classes r ON r.id=m.room JOIN teaching t ON t.id=m.load
+ JOIN subjects s ON s.id=t.subject JOIN school_years y ON y.id=r.year WHERE y.state='active' AND m.substitute=$1 ORDER BY m.scheduled`,
+        a.id,
+      )
+    : []
+  const students =
+    teacher && current
+      ? await rows(
+          `SELECT a.login FROM enrolments e JOIN accounts a ON a.id=e.student JOIN memberships m ON m.account=a.id AND m.site=1 AND m.role='Student'
+  WHERE e.room=$1 AND e.departed IS NULL AND a.status='active' AND ($2='' OR EXISTS(SELECT FROM group_members g WHERE g.load=$3 AND g.enrolment=e.id)) ORDER BY a.login`,
+          current.room,
+          current.subgroup,
+          current.id,
+        )
+      : []
   const ids = list.flatMap((l) => l.lessons.flatMap((x: any) => x.materials))
   const materials = await rows(
     `SELECT m.id,m.title,k.name kind FROM materials m JOIN material_types k ON k.id=m.kind WHERE m.status='published' AND m.site_id=1 AND m.id=ANY($1)`,
@@ -208,8 +263,12 @@ export async function dashboard(c: PoolClient, a: Actor, selected?: number) {
       : []
   const management = admin
     ? {
-        years: await rows('SELECT *,starts::text,ends::text FROM school_years ORDER BY school_years.starts DESC'),
-        periods: await rows('SELECT *,starts::text,ends::text FROM school_periods ORDER BY school_periods.starts'),
+        years: await rows(
+          'SELECT *,starts::text,ends::text FROM school_years ORDER BY school_years.starts DESC',
+        ),
+        periods: await rows(
+          'SELECT *,starts::text,ends::text FROM school_periods ORDER BY school_periods.starts',
+        ),
         rooms: await rows(
           'SELECT r.*,y.name FROM school_classes r JOIN school_years y ON y.id=r.year ORDER BY year,grade,letter',
         ),
@@ -222,5 +281,16 @@ export async function dashboard(c: PoolClient, a: Actor, selected?: number) {
         subjects: await rows('SELECT * FROM subjects ORDER BY name'),
       }
     : null
-  return { teacher, management, list, current, history, materials, favorites }
+  return {
+    changes,
+    substitutions,
+    students,
+    teacher,
+    management,
+    list,
+    current,
+    history,
+    materials,
+    favorites,
+  }
 }

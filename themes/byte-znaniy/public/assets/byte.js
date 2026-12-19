@@ -6,6 +6,7 @@
  const savedLink=$('#saved-nav'), KEY='byte-znaniy:favorites:1';
  const all=$$('.card'), catalog=$('#materials'), grades=$$('.grade');
  const names={it:'Информатика',tech:'Труд (технология)',project:'Индивидуальный проект',comics:'Комиксы'};
+ for(const a of $$('[data-subject-name]'))names[a.dataset.pick]=a.dataset.subjectName;
  const plain=e=>!(e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||e.button>0);
  let format='',section='',grade='',query='',onlySaved=false,limit=12,timer;
  const readSaved=()=>{try{return new Set(JSON.parse(localStorage.getItem(KEY)||'[]'))}catch{return new Set()}};

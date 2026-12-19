@@ -69,6 +69,10 @@ if ($('logout'))
 for (const f of document.querySelectorAll('[data-op]'))
   submit(f, async (data, b) => {
     const op = f.dataset.op
+    if (op === 'year') {
+      data.promote = !!data.promote
+      if (data.promote && !data.source) return message('Выберите исходный год для перевода')
+    }
     if (op === 'state') data.state = b.value
     if (op === 'period') data.closed = !!data.closed
     if (['enrol', 'members'].includes(op)) {
@@ -120,7 +124,9 @@ if ($('plan')) {
       confirm('Вернуть выбранную версию, включая доступ учеников?') &&
       refresh({ op: 'restore', revision: b.dataset.restore })
   for (const b of document.querySelectorAll('[data-unslot]'))
-    b.onclick = () => refresh({ op: 'unslot', slot: b.dataset.unslot })
+    b.onclick = () =>
+      confirm('Удалить занятие из недельного расписания вместе с его переносами и отменами?') &&
+      refresh({ op: 'unslot', slot: b.dataset.unslot })
   for (const b of document.querySelectorAll('[data-clear]'))
     b.onclick = () => confirm('Очистить план и закрыть уроки?') && refresh({ op: 'save', rows: [] })
   for (const f of document.querySelectorAll('[data-plan]'))
@@ -130,6 +136,10 @@ if ($('plan')) {
     box.replaceChildren()
     for (const g of groups) {
       box.append(element('h3', g.label))
+      if (g.changes) {
+        box.append(element('p', 'Новых уроков · ' + g.rows.length))
+        for (const text of g.changes) box.append(element('p', text))
+      }
       for (const x of g.rows)
         box.append(
           element(
@@ -139,6 +149,11 @@ if ($('plan')) {
               .join(' · '),
           ),
         )
+    }
+    if (groups.some((g) => g.changes && !g.rows.length)) {
+      box.append(element('p', 'Для подтверждения в каждом выбранном классе нужны новые номера уроков.'))
+      box.scrollIntoView()
+      return
     }
     box.append(
       button('Подтвердить изменения', apply),
@@ -216,7 +231,7 @@ if ($('plan')) {
         const x = rows.find((x) => x.number === Number(b.dataset.edit))
         edit(x, x.number)
       }
-    $('reset').onclick = () => {
+    $('newLesson').onclick = () => {
       sessionStorage.removeItem(draft)
       edit({})
     }

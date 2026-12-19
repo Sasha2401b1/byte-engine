@@ -1,9 +1,10 @@
 import { z } from 'zod'
 import type { PoolClient } from 'pg'
-import type { Actor } from '../auth/access.ts'
+import { checkTimetable, lockTimetable } from './calendar.ts'
+import { owner, type Actor } from '../auth/access.ts'
 import { Problem } from '../core/config.ts'
 import { idSchema } from '../publishing/model.ts'
-import { editable, id, one } from './school.ts'
+import { editable, id, one, requireAccess } from './school.ts'
 
 const date = z.union([z.literal(''), z.iso.date()]).default('')
 const text = z.string().trim().max(2000).default('')
@@ -43,6 +44,14 @@ const command = z.discriminatedUnion('op', [
     parity: z.coerce.number().int().min(0).max(2),
     location: text,
   }),
+  target.extend({
+    op: z.literal('exception'),
+    slot: id,
+    original: z.iso.date(),
+    replacement: date,
+    substitute: z.union([z.literal(''), id]).default(''),
+    number: z.union([z.literal(''), id]).default(''),
+  }),
   target.extend({ op: z.literal('unslot'), slot: id }),
 ])
 export async function version(
@@ -56,7 +65,9 @@ export async function version(
 ) {
   if (rows.some((x) => [x.date, x.actual].some((d) => d && (d < l.starts || d > l.ends))))
     throw new Problem(400, 'Дата за пределами учебного года')
-  const ids = [...new Set(rows.flatMap((r) => r.materials))]
+  // Снятая публикация не должна блокировать закрытие доступа к уроку.
+  const existing = new Set<string>(l.lessons.flatMap((r: Lesson) => r.materials))
+  const ids = [...new Set(rows.flatMap((r) => r.materials))].filter((id) => !existing.has(id))
   if (
     ids.length !==
     (
@@ -68,6 +79,7 @@ export async function version(
   )
     throw new Problem(409, 'Один из материалов снят с публикации. Снимите привязку')
   const data = JSON.stringify(rows)
+  if (Buffer.byteLength(data) > 1500000) throw new Problem(413, 'Уменьшите объём плана')
   if (!programme)
     programme = (await one(c, 'INSERT INTO programmes(content) VALUES($1) RETURNING id', [data])).id
   await c.query(
@@ -82,45 +94,19 @@ export function checkRevision(l: any, rev: number) {
 async function schedule(c: PoolClient, l: any, d: Extract<z.infer<typeof command>, { op: 'slot' }>) {
   if (d.weekday > l.days || d.begins >= d.finishes)
     throw new Problem(400, 'Проверьте день недели и время')
-  await c.query('SELECT pg_advisory_xact_lock(70501)')
-  const conflict = await c.query(
-    `SELECT FROM school_slots s JOIN teaching t ON t.id=s.load
- JOIN school_classes r ON r.id=t.room JOIN school_years y ON y.id=r.year
- WHERE y.starts<=$1 AND y.ends>=$2 AND y.state<>'archive' AND s.weekday=$3 AND (s.parity=0 OR $4=0 OR s.parity=$4)
- AND (s.period=$5 OR (s.begins<$6 AND s.finishes>$7))
- AND (t.teacher=$8 OR (t.room=$9 AND (t.subgroup='' OR $10='' OR t.subgroup=$10 OR EXISTS(
- SELECT FROM group_members a JOIN group_members b USING(enrolment) JOIN enrolments e ON e.id=a.enrolment
- WHERE a.load=t.id AND b.load=$11 AND e.departed IS NULL))))`,
-    [
-      l.ends,
-      l.starts,
-      d.weekday,
-      d.parity,
-      d.period,
-      d.finishes,
-      d.begins,
-      l.teacher,
-      l.room,
-      l.subgroup,
-      l.id,
-    ],
-  )
-  if (conflict.rowCount) throw new Problem(409, 'Преподаватель, класс или группа уже заняты')
+  await lockTimetable(c)
   await c.query(
     'INSERT INTO school_slots(load,weekday,period,begins,finishes,parity,location) VALUES($1,$2,$3,$4,$5,$6,$7)',
     [l.id, d.weekday, d.period, d.begins, d.finishes, d.parity, d.location],
   )
+  await checkTimetable(c, l.id)
 }
 
 async function distribute(c: PoolClient, l: any, from: string) {
   const dates = (
     await c.query(
-      `SELECT day::date::text AS day FROM generate_series(greatest($1::date,$2::date)::timestamp,$3::timestamp,'1 day') day
- JOIN school_slots s ON s.load=$4 AND extract(isodow FROM day)=s.weekday
- WHERE (s.parity=0 OR s.parity=1+((day::date-date_trunc('week',$2::date)::date)/7)%2)
- AND NOT EXISTS(SELECT FROM school_periods p WHERE p.year=$5 AND p.closed AND day::date BETWEEN p.starts AND p.ends)
- ORDER BY day,s.begins`,
-      [from, l.starts, l.ends, l.id, l.year],
+      `SELECT scheduled::text AS day FROM school_meetings WHERE load=$1 AND scheduled>=$2 ORDER BY scheduled,begins`,
+      [l.id, from],
     )
   ).rows.map((r) => r.day as string)
   const rows = plan.parse(l.lessons)
@@ -144,12 +130,73 @@ export async function change(c: PoolClient, a: Actor, input: unknown) {
   checkRevision(l, d.rev)
   if (l.archived && d.op !== 'archive') throw new Problem(409, 'Сначала восстановите план из архива')
   switch (d.op) {
+    case 'exception': {
+      await lockTimetable(c)
+      await one(c, 'SELECT FROM school_meetings WHERE load=$1 AND slot=$2 AND original=$3', [
+        l.id,
+        d.slot,
+        d.original,
+      ])
+      if (d.substitute) {
+        requireAccess(owner(a) && d.replacement)
+        await one(
+          c,
+          "SELECT FROM memberships m JOIN accounts a ON a.id=m.account WHERE m.site=1 AND m.role='Teacher' AND a.status='active' AND a.id=$1",
+          [d.substitute],
+        )
+      }
+      if (!owner(a))
+        requireAccess(
+          !(
+            await c.query(
+              'SELECT FROM school_changes WHERE slot=$1 AND original=$2 AND substitute IS NOT NULL',
+              [d.slot, d.original],
+            )
+          ).rowCount,
+        )
+      if (
+        d.replacement &&
+        (d.replacement < l.starts ||
+          d.replacement > l.ends ||
+          !(
+            await c.query(
+              'SELECT WHERE extract(isodow FROM $1::date)<=$2 AND NOT EXISTS(SELECT FROM school_periods WHERE year=$3 AND closed AND $1::date BETWEEN starts AND ends)',
+              [d.replacement, l.days, l.year],
+            )
+          ).rowCount)
+      )
+        throw new Problem(400, 'Выберите учебный день')
+      await c.query(
+        'INSERT INTO school_changes(slot,original,replacement,substitute) VALUES($1,$2,$3,$4) ON CONFLICT(slot,original) DO UPDATE SET replacement=excluded.replacement,substitute=excluded.substitute',
+        [d.slot, d.original, d.replacement || null, d.substitute || null],
+      )
+      await checkTimetable(c, l.id)
+      const rows = plan.parse(l.lessons)
+      if (d.number) {
+        const x = rows.find((x) => x.number === d.number)
+        if (!x || x.actual || x.date !== d.original)
+          throw new Problem(409, 'Нужен непроведённый урок с исходной датой')
+        x.date = d.replacement
+        x.fixed = !!d.replacement
+      }
+      await version(c, a, l, rows, d.replacement ? 'Изменение расписания' : 'Отмена занятия')
+      break
+    }
     case 'calendar':
       return distribute(c, l, d.from)
     case 'slot':
       await schedule(c, l, d)
       break
     case 'unslot':
+      await lockTimetable(c)
+      if (!owner(a))
+        requireAccess(
+          !(
+            await c.query('SELECT FROM school_changes WHERE slot=$1 AND substitute IS NOT NULL', [
+              d.slot,
+            ])
+          ).rowCount,
+        )
       await one(c, 'DELETE FROM school_slots WHERE id=$1 AND load=$2 RETURNING id', [d.slot, l.id])
       break
     case 'save':
