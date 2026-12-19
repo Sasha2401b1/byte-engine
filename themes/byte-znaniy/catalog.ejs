@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow, noimageindex">
+<meta name="theme-color" content="#ffffff">
+<title>Байт знаний · Материалы для 5–11 классов</title><meta name="description" content="Информатика, труд (технология), индивидуальный проект, видео и комиксы «След Гипербореи». Конспекты и задания Александра Бойко.">
+<link rel="icon" href="assets/logos/byte-blue/web/byte-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="assets/logos/byte-blue/web/favicon.svg" sizes="any" type="image/svg+xml">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/logos/byte-blue/web/byte-180.png">
+<link rel="stylesheet" href="assets/byte.css?v=blue-1">
+<link rel="stylesheet" href="assets/catalog.css">
+<script src="assets/byte.js?v=1.2.2" defer></script>
+<noscript><style>.filterrow,.tools,.desktop,.grades,.save,.answers,.feedback,.tiles,.foot-links a[data-pick]{display:none!important}.catalog{margin-top:1.8rem}.home .feature{display:none}</style></noscript><link rel="stylesheet" href="assets/downloads.css?v=1.2.2">
+<script src="assets/downloads.js?v=1.2.2" defer></script></head>
+<body class="home"><span id="page-top" aria-hidden="true"></span><a class="skip" href="#main">К содержанию</a>
+<header id="top"><div class="wrap top-inner">
+ <a class="brand" href="index.html" aria-label="Байт знаний, главная"><img src="assets/logos/byte-blue/web/header.svg" width="202" height="49" alt="Байт знаний"></a>
+ <nav aria-label="Основное меню" class="desktop">
+  <a class="top-link current" href="index.html" id="home-link">Главная</a>
+  <details class="drop"><summary class="top-link" id="catalog-link">Материалы <svg class="ic ic-down" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg></summary>
+  <div class="menu-links"><a href="index.html#materials" data-pick="all"><svg class="ic ic-book" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 6c-3-2-6-2.8-10-2v15c3-.9 6-.6 10 1.4 4-2 7-2.3 10-1.4V4c-4-.8-7 0-10 2Zm0 0v14"/></svg>Все материалы</a><a href="index.html?section=it#materials" data-pick="it" class="theme-it"><svg class="ic ic-it" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="4.5" width="17" height="13" rx="1.8"/><path d="M1.5 20h21M10 8l-3 3 3 3m4-6 3 3-3 3"/></svg>Информатика</a><a href="index.html?section=tech#materials" data-pick="tech" class="theme-tech"><svg class="ic ic-tech" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m12 6 5-5 6 6-5 5M6 12l-5 5 6 6 5-5M15.5 3l2.2 2.2M3.3 15l2.2 2.2M2 2l6 1.7L22 18l-4 4L3.7 8Z M4 8l4-4M15 19l4-4"/></svg>Труд (технология)</a><a href="index.html?section=project#materials" data-pick="project" class="theme-project"><svg class="ic ic-project" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 17c0-4-4-4-4-9a7 7 0 1 1 14 0c0 5-4 5-4 9H9Zm0 2.5h6M11 22h2M12 17v-6m-2-2 2 2 2-2"/></svg>Индивидуальный проект</a><a href="index.html?section=comics#materials" data-pick="comics" class="theme-comics"><svg class="ic ic-comics" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5.5 17C3 15.5 2 13.5 2 10.5 2 5.5 6.8 2.7 12 2.7S22 6 22 10.5s-4.6 8-10 8c-1 0-2.1-.06-3-.25L4 22Z"/><path d="M8 10.5h.2m3.7 0h.2m3.7 0h.2" stroke-width="2.7"/></svg>Комиксы</a></div></details>
+  <a href="index.html?section=comics#materials" id="comic-link" data-pick="comics" class="top-link">Комиксы</a>
+  <a class="top-link" href="<%= legacy ? '' : 'https://byteznaniy.ru/' %>lessons/videos.html">Видео</a>
+  <a class="top-link" href="#about" data-about>О сайте</a>
+ </nav>
+ <div class="tools">
+  <button class="icon-btn mobile-only" aria-label="Поиск" id="lens" aria-expanded="false" aria-controls="finder"><svg class="ic ic-search" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10.6" cy="10.6" r="7.5"/><path d="m16.1 16.1 5 5"/></svg></button>
+  <form role="search" id="finder" action="index.html#materials">
+   <label for="q" class="sr">Поиск по материалам</label>
+   <button type="submit" class="find-submit" aria-label="Найти"><svg class="ic ic-search" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10.6" cy="10.6" r="7.5"/><path d="m16.1 16.1 5 5"/></svg></button>
+   <input type="search" name="q" placeholder="Поиск по сайту" autocomplete="off" id="q" maxlength="96" enterkeyhint="search">
+   <button type="button" class="erase" id="erase" aria-label="Очистить поиск" hidden><svg class="ic ic-close" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+   <div id="suggest" hidden></div>
+  </form>
+  <a href="index.html?saved=1#materials" class="icon-btn bookmarks" id="saved-nav" title="Закладки" aria-label="Закладки"><svg class="ic ic-save" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 3.25h12c.7 0 1.3.6 1.3 1.3v16.4l-7.3-4.6-7.3 4.6V4.55c0-.7.6-1.3 1.3-1.3Z"/></svg><i hidden></i></a>
+  <button class="icon-btn mobile-only" id="menu-btn" aria-expanded="false" aria-controls="phone-nav" aria-label="Меню"><svg class="ic ic-menu" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 5.5h18M3 12h18M3 18.5h18"/></svg><svg class="ic ic-close" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+ </div>
+ <nav id="phone-nav" aria-label="Меню на телефоне" hidden><div class="menu-links">
+ <a href="index.html"><svg class="ic ic-book" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 6c-3-2-6-2.8-10-2v15c3-.9 6-.6 10 1.4 4-2 7-2.3 10-1.4V4c-4-.8-7 0-10 2Zm0 0v14"/></svg>Главная</a>
+ <a href="index.html#materials" data-pick="all"><svg class="ic ic-file" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4c0-1 .9-1.6 1.7-1.6h7.6L19.6 8v12a1.6 1.6 0 0 1-1.6 1.6H6.7A1.7 1.7 0 0 1 5 20V4Z"/><path d="M14 2.8V8h5M9 12.5h6M9 16.5h5"/></svg>Все материалы</a>
+ <a href="index.html?section=it#materials" data-pick="it" class="theme-it"><svg class="ic ic-it" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="4.5" width="17" height="13" rx="1.8"/><path d="M1.5 20h21M10 8l-3 3 3 3m4-6 3 3-3 3"/></svg>Информатика</a><a href="index.html?section=tech#materials" data-pick="tech" class="theme-tech"><svg class="ic ic-tech" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m12 6 5-5 6 6-5 5M6 12l-5 5 6 6 5-5M15.5 3l2.2 2.2M3.3 15l2.2 2.2M2 2l6 1.7L22 18l-4 4L3.7 8Z M4 8l4-4M15 19l4-4"/></svg>Труд (технология)</a><a href="index.html?section=project#materials" data-pick="project" class="theme-project"><svg class="ic ic-project" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 17c0-4-4-4-4-9a7 7 0 1 1 14 0c0 5-4 5-4 9H9Zm0 2.5h6M11 22h2M12 17v-6m-2-2 2 2 2-2"/></svg>Индивидуальный проект</a><a href="index.html?section=comics#materials" data-pick="comics" class="theme-comics"><svg class="ic ic-comics" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5.5 17C3 15.5 2 13.5 2 10.5 2 5.5 6.8 2.7 12 2.7S22 6 22 10.5s-4.6 8-10 8c-1 0-2.1-.06-3-.25L4 22Z"/><path d="M8 10.5h.2m3.7 0h.2m3.7 0h.2" stroke-width="2.7"/></svg>Комиксы</a><a href="<%= legacy ? '' : 'https://byteznaniy.ru/' %>lessons/videos.html"><svg class="ic ic-video" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M10 9v6l5-3z"/></svg>Видео</a><a href="#about" data-about><svg class="ic ic-info" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9.5"/><path d="M12 17v-6m0-4v.25"/></svg>О сайте</a></div></nav>
+</div></header>
+
+<main class="wrap" id="main">
+ <section class="feature" aria-labelledby="book-name">
+ <div class="picture" aria-hidden="true"></div>
+ <div class="feature-copy">
+<div class="eyebrow"><span>2026–2027</span><i></i>Информатика и труд</div>
+<h1 id="book-name">Уроки и комиксы</h1>
+<p>Выбери класс, чтобы начать</p>
+<div class="cta-row bz-grades"><a class="cta" href="index.html?grade=5#materials" aria-label="5 класс"><b>5</b></a><a class="cta" href="index.html?grade=6#materials" aria-label="6 класс"><b>6</b></a><a class="cta" href="index.html?grade=7#materials" aria-label="7 класс"><b>7</b></a><a class="cta" href="index.html?grade=8#materials" aria-label="8 класс"><b>8</b></a><a class="cta" href="index.html?grade=9#materials" aria-label="9 класс"><b>9</b></a><a class="cta" href="index.html?grade=10#materials" aria-label="10 класс"><b>10</b></a><a class="cta" href="index.html?grade=11#materials" aria-label="11 класс"><b>11</b></a></div>
+<a id="featured-read" href="<%= legacy ? '' : 'https://byteznaniy.ru/' %>comics/white-v5/index.html"><b>След Гипербореи</b> · Незнакомец в белом <span id="featured-size">↗</span></a>
+</div></section>
+ <nav id="sections" class="tiles" aria-label="Разделы"><a href="index.html?section=it#materials" class="tile theme-it" data-pick="it" aria-label="Информатика, 5–11 классы"><div><strong>Информатика</strong><span>5–11 классы</span></div><i class="art" aria-hidden="true"></i></a><a href="index.html?section=tech#materials" class="tile theme-tech" data-pick="tech" aria-label="Труд (технология), 5–9 классы"><div><strong>Труд</strong><span>5–9 классы</span></div><i class="art" aria-hidden="true"></i></a><a href="index.html?section=project#materials" class="tile theme-project" data-pick="project" aria-label="Индивидуальный проект, 10 класс"><div><strong>Проекты</strong><span>10 класс</span></div><i class="art" aria-hidden="true"></i></a><a href="index.html?section=comics#materials" class="tile theme-comics" data-pick="comics" aria-label="Комиксы, 5 и 6 классы"><div><strong>Комиксы</strong><span>5–6 классы</span></div><i class="art" aria-hidden="true"></i></a></nav>
+ <section class="catalog" id="materials" aria-labelledby="title">
+ <div class="catalog-head">
+  <div class="section-title"><h2 id="title">Все материалы</h2><button class="clear-section icon-btn" aria-label="Сбросить фильтры" title="Все материалы" hidden><svg class="ic ic-close" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+  <div class="grades" role="group" aria-label="Выбор класса"><button type="button" class="grade" data-grade="" aria-pressed="true">Все классы</button><button type="button" class="grade" data-grade="5" aria-pressed="false" aria-label="5 класс">5</button><button type="button" class="grade" data-grade="6" aria-pressed="false" aria-label="6 класс">6</button><button type="button" class="grade" data-grade="7" aria-pressed="false" aria-label="7 класс">7</button><button type="button" class="grade" data-grade="8" aria-pressed="false" aria-label="8 класс">8</button><button type="button" class="grade" data-grade="9" aria-pressed="false" aria-label="9 класс">9</button><button type="button" class="grade" data-grade="10" aria-pressed="false" aria-label="10 класс">10</button><button type="button" class="grade" data-grade="11" aria-pressed="false" aria-label="11 класс">11</button></div>
+ </div>
+ <div id="search-summary" hidden><span></span><button type="button">Сбросить поиск</button></div>
+ <% const dates=[...new Set(cards.filter(c=>c.date).map(c=>c.date))].sort().reverse().slice(0,5);if(dates.length){ %>
+<nav class="material-days" aria-label="По дате"><span>Уроки по датам</span>
+<% for(const date of dates){ const day=new Date(date).toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}) %><a href="index.html?q=<%= encodeURIComponent(day) %>#materials"><%= day %></a><% } %></nav><% } %><div class="courses" hidden><button data-course="">Все предметы</button><button data-course="it">Информатика</button><button data-course="tech">Труд</button><button data-course="project">Индивидуальный проект</button></div><div class="filterrow"><div class="formats" role="group" aria-label="Формат материала"><button data-kindpick="">Все форматы</button><button data-kindpick="n">Конспекты</button><button data-kindpick="p">Практикумы</button><button data-kindpick="s">Презентации</button><button data-kindpick="c">Комиксы</button><button data-kindpick="b">Краткие уроки</button></div><div role="status" id="count"></div></div>
+ <div class="catalog-list">
+<% for(const card of cards){ %><%- include("card",{card}) %><% } %>
+<%- original %>
+</div>
+ <div id="empty" hidden><div><svg class="ic ic-search" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10.6" cy="10.6" r="7.5"/><path d="m16.1 16.1 5 5"/></svg><svg class="ic ic-save" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 3.25h12c.7 0 1.3.6 1.3 1.3v16.4l-7.3-4.6-7.3 4.6V4.55c0-.7.6-1.3 1.3-1.3Z"/></svg></div><h3></h3><p></p><button class="reset">Все материалы</button></div>
+ <button type="button" class="more" hidden>Показать ещё <svg class="ic ic-down" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg></button>
+ </section>
+</main><footer id="about"><div class="wrap foot">
+ <div><a class="brand" href="index.html" aria-label="Байт знаний, главная"><img src="assets/logos/byte-blue/web/header.svg" width="202" height="49" alt="Байт знаний"></a><p>© 2026 Бойко Александр Сергеевич · 1.2.2</p></div>
+ <div class="foot-info"><strong>Лицензия на материалы сайта</strong><p>Все авторские материалы сайта распространяются по лицензии <a class="read" href="<%= legacy ? '' : 'https://byteznaniy.ru/' %>lessons/license.html">CC BY-NC-ND 4.0</a>, если не указано иное.</p></div>
+ <div class="foot-links"><a href="<%= legacy ? '' : 'https://byteznaniy.ru/' %>lessons/videos.html">Видео</a><a href="index.html#materials" data-pick="all">Все материалы</a><a href="#page-top" data-to-top>Наверх</a></div>
+</div></footer>
+<dialog id="about-dialog" aria-labelledby="about-title"><form method="dialog"><button class="icon-btn" aria-label="Закрыть"><svg class="ic ic-close" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg></button></form>
+<img src="assets/logos/byte-blue/web/byte-bits.svg" width="56" height="56" alt=""><h2 id="about-title">О сайте «Байт знаний»</h2>
+
+<p>Все авторские материалы сайта распространяются по лицензии <strong>CC BY-NC-ND 4.0</strong>, если не указано иное.</p>
+<p>Материалами можно делиться без изменений в некоммерческих целях. Укажите автора, дайте ссылку на лицензию и по возможности на оригинал.</p>
+<a class="read" href="<%= legacy ? '' : 'https://byteznaniy.ru/' %>lessons/license.html">Условия использования</a>
+<p>Иллюстрации созданы с помощью генеративных технологий.</p>
+</dialog>
+<div id="toast" role="status" aria-live="polite"></div></body></html>

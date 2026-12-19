@@ -1,0 +1,42 @@
+{
+  "name": "byte-engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/main.js",
+    "dev": "node src/main.ts",
+    "admin": "node src/cli.ts admin",
+    "migrate": "node src/cli.ts migrate",
+    "test": "node --test tests/*.test.ts",
+    "inventory": "node scripts/inventory.ts --dry-run",
+    "check": "tsc -p tsconfig.check.json",
+    "browser": "node --test tests/browser.ts"
+  },
+  "dependencies": {
+    "@fastify/cookie": "11.1.6",
+    "@fastify/rate-limit": "11.3.0",
+    "@fastify/static": "11.0.0",
+    "ejs": "3.1.10",
+    "fastify": "5.12.10",
+    "pg": "8.23.1",
+    "sharp": "0.35.6",
+    "yauzl": "3.4.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/ejs": "3.1.5",
+    "@types/node": "24.19.5",
+    "@types/pg": "8.23.1",
+    "@types/yauzl": "3.4.0",
+    "@types/yazl": "3.3.1",
+    "playwright-core": "1.66.1",
+    "prettier": "3.10.3",
+    "typescript": "5.9.3",
+    "yazl": "3.3.1"
+  }
+}
