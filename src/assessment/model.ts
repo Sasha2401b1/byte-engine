@@ -137,11 +137,16 @@ const block = z.strictObject({
   version: z.literal(1).default(1),
   value: z.string().max(1500000),
   caption: str.default(''),
+  markers: z
+    .array(z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)]))
+    .max(40)
+    .optional(),
 })
 export const common = {
   title: label,
   section: z.string().max(150).default(''),
   topics: names,
+  subtopics: names,
   tags: names,
   lesson: id.optional(),
   version: z.literal(1).default(1),
@@ -171,6 +176,7 @@ export function validate(q: Question, ready: boolean, disabled: string[] = []) {
   const { mode: m, answers: a, options: o, program: p } = q
   for (const b of q.blocks) {
     const tool = registry[b.tool]
+    check(!b.markers || b.tool === 'image', 'Номера допустимы только на изображении')
     check(tool.editor !== 'answer', 'Выберите способ ответа отдельно')
     check(
       b.version === tool.version && tool.schema.safeParse(b.value).success,

@@ -276,7 +276,7 @@ test('Банк · 1000 карточек, 10 × 20, права, редакции,
     mode: 'area',
     level: 1,
     points: 1,
-    blocks: [{ tool: 'image', value: picture }],
+    blocks: [{ tool: 'image', value: picture, markers: [[0.3, 0.6]] }],
     box: [0.125, 0.25, 0.5, 0.75],
   }
   for (const load of [3, 5]) {
@@ -310,7 +310,7 @@ test('Банк · 1000 карточек, 10 × 20, права, редакции,
           question.parse({
             ...basic,
             title: 'Проект-архив',
-            blocks: [{ tool: 'image', value: picture }],
+            blocks: [{ tool: 'image', value: picture, markers: [[0.3, 0.6]] }],
           }),
         ],
         'zip',

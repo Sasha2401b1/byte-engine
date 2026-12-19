@@ -13,7 +13,8 @@ export const scale = z
 const ref = z.strictObject({
   id,
   rev: id,
-  section: z.string().max(120).default(''),
+  title: z.string().max(240).optional(),
+  section: z.string().max(150).default(''),
   points: z.number().positive().max(10000).multipleOf(0.01),
   seed: id.optional(),
 })
@@ -95,7 +96,7 @@ export async function assemble(c: PoolClient, a: Actor, input: unknown) {
   for (const [index, n] of d.quota.entries()) {
     const rows = (
       await c.query(
-        `SELECT id,rev,section,id=ANY($6) pinned FROM bank_items WHERE author=$1 AND subject=$2 AND kind='question' AND state='ready' AND level=$3 AND (id=ANY($6) OR (($4='' OR $4=ANY(topics)) AND ($5='' OR mode=$5) AND ($7='' OR section=$7))) ORDER BY pinned DESC,md5(id::text||':'||$8) LIMIT 2100`,
+        `SELECT id,rev,title,section,id=ANY($6) pinned FROM bank_items WHERE author=$1 AND subject=$2 AND kind='question' AND state='ready' AND level=$3 AND (id=ANY($6) OR (($4='' OR $4=ANY(topics)) AND ($5='' OR mode=$5) AND ($7='' OR section=$7))) ORDER BY pinned DESC,md5(id::text||':'||$8) LIMIT 2100`,
         [a.id, l.subject, index + 1, d.topic, d.mode, d.fixed, d.section, String(d.seed)],
       )
     ).rows
@@ -114,6 +115,7 @@ export async function assemble(c: PoolClient, a: Actor, input: unknown) {
       for (const r of selected)
         v.push({
           id: r.id,
+          title: r.title,
           rev: r.rev,
           points: 1,
           section: r.section,

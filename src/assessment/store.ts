@@ -63,7 +63,7 @@ export const fingerprint = (q: Question) =>
     JSON.stringify([
       q.title.trim().toLowerCase(),
       q.mode,
-      q.blocks.map((b) => [b.tool, b.value, b.caption]),
+      q.blocks.map((b) => [b.tool, b.value, b.caption, b.markers]),
       q.options,
     ]),
   )
@@ -137,7 +137,7 @@ export async function save(c: PoolClient, a: Actor, input: unknown, batch?: stri
     data.title,
     data.section,
     data.topics,
-    data.tags,
+    [...data.tags, ...data.subtopics],
     mode,
     level,
     points,

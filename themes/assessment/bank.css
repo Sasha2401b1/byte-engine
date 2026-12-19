@@ -201,3 +201,12 @@ pre {
     grid-template-columns: 1fr;
   }
 }
+.pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border: 1px solid #142947;
+  background: white;
+  border-radius: 20px;
+  padding: 1px 5px;
+  pointer-events: none;
+}

@@ -231,6 +231,10 @@ async function home() {
   controls.append(
     grid(
       field('Поиск по названию, теме, тегам', filter, 'query'),
+      field('Предмет', filter, 'subject', {
+        '': 'Все предметы',
+        ...Object.fromEntries(ctx.loads.map((l) => [l.subject, l.name])),
+      }),
       field('Класс и предмет', filter, 'load', { '': 'Все нагрузки', ...choices() }),
       field('Состояние', filter, 'state', { '': 'Активные', ...states }),
       field('Доступ', filter, 'scope', { mine: 'Мои', others: 'Доступные мне', all: 'Все' }),
@@ -584,6 +588,7 @@ async function edit(b) {
     grid(
       field(q ? 'Раздел' : 'Папка', data, 'section'),
       lines('Темы через запятую', data, 'topics', ','),
+      lines('Подтемы через запятую', data, 'subtopics', ','),
       lines('Теги через запятую', data, 'tags', ','),
     ),
     body,
@@ -689,6 +694,8 @@ function questionEditor(node, q, draw) {
       block.append(
         file('image/png,image/jpeg,image/webp', async (f) => {
           b.value = await dataURL(f)
+          delete b.markers
+          delete q.box
           draw()
         }),
       )
@@ -698,6 +705,39 @@ function questionEditor(node, q, draw) {
           box = group('map', img, rect)
         img.src = b.value
         block.append(box)
+        let markMode = false
+        const updateMarkers = () => {
+          box.querySelectorAll('b').forEach((n) => n.remove())
+          ;(b.markers || []).forEach(([x, y], j) => {
+            const n = el('b', String(j + 1), 'pin')
+            n.style.left = x * 100 + '%'
+            n.style.top = y * 100 + '%'
+            box.append(n)
+          })
+        }
+        updateMarkers()
+        const toggle = button('Поставить номер', () => {
+          markMode = !markMode
+          toggle.textContent = markMode ? 'Закончить нумерацию' : 'Поставить номер'
+        })
+        block.append(
+          bar(
+            toggle,
+            button('Убрать последний номер', () => {
+              b.markers?.pop()
+              updateMarkers()
+              changed()
+            }),
+          ),
+        )
+        img.addEventListener('click', (e) => {
+          if (!markMode) return
+          e.stopImmediatePropagation()
+          const r = img.getBoundingClientRect()
+          ;(b.markers ??= []).push([(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height])
+          updateMarkers()
+          changed()
+        })
         if (q.mode === 'area' && q.blocks.find((x) => x.tool === 'image') === b) {
           block.append(el('small', 'Коснитесь двух противоположных углов правильной области.'))
           let first
@@ -896,6 +936,7 @@ function workEditor(node, w, draw) {
   )
   const list = el('div'),
     selection = { variant: 0, query: '' }
+  let replacement = null
   const render = () => {
     list.replaceChildren()
     const v = w.variants[selection.variant]
@@ -908,7 +949,16 @@ function workEditor(node, w, draw) {
     v.forEach((r, i) =>
       list.append(
         grid(
-          el('b', i + 1 + '. №' + r.id + ' · ред. ' + r.rev),
+          group(
+            'actions',
+            el('b', i + 1 + '. ' + (r.title || '№' + r.id) + ' · ред. ' + r.rev),
+            button('Заменить', async () => {
+              replacement = r
+              found.closest('details').open = true
+              await find()
+              found.scrollIntoView()
+            }),
+          ),
           field('Раздел', r, 'section'),
           field('Баллы', r, 'points', 'number'),
           arrange(v, i, () => {
@@ -931,14 +981,27 @@ function workEditor(node, w, draw) {
       page,
     })
     found.replaceChildren()
+    if (replacement)
+      found.append(
+        button('Отменить замену', () => {
+          replacement = null
+          return find(page)
+        }),
+      )
     for (const r of rows)
       found.append(
         bar(
           el('span', '#' + r.id + ' · ' + r.title),
-          button('Добавить', () => {
+          button(replacement ? 'Выбрать замену' : 'Добавить', () => {
             const v = w.variants[selection.variant]
             if (v.some((x) => x.id === r.id)) throw Error('Этот вопрос уже есть')
-            v.push({ id: r.id, rev: r.rev, points: +r.points, section: r.section })
+            const entry = { id: r.id, title: r.title, rev: r.rev, points: +r.points, section: r.section }
+            if (replacement) {
+              if (!v.includes(replacement)) throw Error('Выберите вопрос для замены заново')
+              Object.assign(replacement, entry)
+              replacement = null
+              found.replaceChildren()
+            } else v.push(entry)
             render()
             changed()
           }),
