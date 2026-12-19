@@ -83,3 +83,5 @@
 ## 2026-12-19 · Студия
 
 [yazl 3.3.1](https://github.com/thejoshwolfe/yazl) уже использовался в тестах, проверена MIT в установленном пакете. Для коммерческой поставки сохранить уведомление. [FFmpeg](https://ffmpeg.org/legal.html) вызывается отдельным процессом. Локальная сборка с libx264 использует GPL, при поставке бинарника проверить исходники, уведомления и патентные условия H.264. Движок не включает бинарник.
+
+Для запросов через штатный fetch изучены [Responses](https://developers.openai.com/api/docs/guides/text/), [создание и изменение изображений](https://developers.openai.com/api/docs/guides/image-generation/), [список моделей](https://developers.openai.com/api/reference/resources/models/methods/list/), [OAuth веб-приложения](https://developers.google.com/identity/protocols/oauth2/web-server) и [загрузка на Диск](https://developers.google.com/workspace/drive/api/guides/manage-uploads). SDK и код примеров в поставку не добавлялись. Перед подключением реальных данных проверить условия обработки, права на изображения и цены выбранного аккаунта.
