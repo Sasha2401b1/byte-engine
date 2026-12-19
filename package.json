@@ -1,6 +1,6 @@
 {
   "name": "byte-engine",
-  "version": "0.5.6",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -15,7 +15,7 @@
     "test": "node --test tests/*.test.ts",
     "inventory": "node scripts/inventory.ts --dry-run",
     "check": "tsc -p tsconfig.check.json",
-    "browser": "node --test tests/browser.ts tests/education-browser.ts",
+    "browser": "node --test tests/browser.ts tests/education-browser.ts tests/bank-browser.ts",
     "studio:test": "node --test tests/studio-book.ts tests/studio-browser.ts"
   },
   "dependencies": {
@@ -26,6 +26,7 @@
     "ejs": "3.1.10",
     "fastify": "5.12.10",
     "ipaddr.js": "2.5.0",
+    "katex": "0.19.1",
     "otpauth": "9.6.0",
     "pg": "8.23.1",
     "playwright-core": "1.66.1",

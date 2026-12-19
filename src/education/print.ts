@@ -48,6 +48,9 @@ export async function printPlan(db: Pool, a: Actor, input: unknown) {
   const numbers = [...new Set(entries.flatMap((e) => [...e.rows.keys()]))].sort((a, b) => a - b)
   const html = await ejs.renderFile('themes/education/print.ejs', { d, entries, numbers })
   if (d.format === 'html') return html
+  return renderPDF(html)
+}
+export async function renderPDF(html: string) {
   if (busy) throw new Problem(429, 'Формируется другой PDF. Повторите через минуту')
   busy = true
   try {

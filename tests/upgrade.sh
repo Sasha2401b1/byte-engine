@@ -64,7 +64,15 @@ if(process.env.BYTE_STORAGE.endsWith('/files')){
  const lesson={title:'Копия',number:1,hours:1,files:[upload.json().id]}
  const plan=await app.inject({url:'/cabinet/plan',method:'POST',headers,payload:{op:'save',rev:0,load:1,rows:[lesson]}})
  assert.equal(plan.statusCode,200)
+ const bank=async payload=>(await app.inject({url:'/cabinet/bank',method:'POST',headers,payload:{op:'save',load:1,state:'ready',...payload}})).json()
+ const question=await bank({kind:'question',data:{mode:'short',title:'Пример',answers:['ключ-8'],points:1,level:1}})
+ const work=await bank({kind:'work',data:{mode:'Тест',title:'Восстановление',minutes:10,pass:50,attempts:1,scale:[{from:0,grade:'2'}],variants:[[{...question,points:1}]]}})
+ assert.equal(work.id,2)
 }
+const preview=await app.inject({url:'/cabinet/bank/preview?id=2',headers})
+assert.match(preview.body,/Восстановление/)
+assert.doesNotMatch(preview.body,/ключ-8/)
+assert.match((await app.inject({url:'/cabinet/bank/preview?id=2&view=key',headers})).body,/ключ-8/)
 const plan=(await db.query('SELECT content FROM plan_versions WHERE load=1 AND revision=1')).rows[0].content
 assert.equal(plan[0].title,'Копия')
 const attachment='/cabinet/attachment/'+plan[0].files[0]

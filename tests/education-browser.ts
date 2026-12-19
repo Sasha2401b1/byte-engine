@@ -3,14 +3,14 @@ import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 import { setup } from './helpers.ts'
 test('Кабинет · вход, импорт, ручная правка, размеры экрана', async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM ?? '/usr/bin/chromium' })
+  t.after(() => browser.close())
   const ctx = await setup(t, true)
   await ctx.db
     .query(`INSERT INTO school_years(name,starts,ends,days,zone,state) VALUES('2026–2027','2026-09-01','2027-05-31',5,'Europe/Moscow','active');
  INSERT INTO school_classes(year,grade,letter) VALUES(1,7,'А'),(1,7,'Б');
  INSERT INTO teaching(room,subject,teacher,subgroup,weekly,hours) VALUES(1,'it',1,'',1,34),(2,'it',1,'',1,34)`)
-  const base = await ctx.listen(),
-    browser = await chromium.launch({ executablePath: process.env.CHROMIUM ?? '/usr/bin/chromium' })
-  t.after(() => browser.close())
+  const base = await ctx.listen()
   const page = await browser.newPage({ locale: 'ru-RU' })
   page.setDefaultTimeout(5000)
   const errors: string[] = []
@@ -94,14 +94,14 @@ test('Кабинет · вход, импорт, ручная правка, ра�
 })
 
 test('КТП без сети · зашифрованная копия, повторное открытие и синхронизация', async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM ?? '/usr/bin/chromium' })
+  t.after(() => browser.close())
   const ctx = await setup(t, true)
   await ctx.db
     .query(`INSERT INTO school_years(name,starts,ends,days,zone,state) VALUES('2026','2026-09-01','2027-05-31',5,'Europe/Moscow','active');
  INSERT INTO school_classes(year,grade,letter) VALUES(1,7,'А');
  INSERT INTO teaching(room,subject,teacher,subgroup,weekly,hours) VALUES(1,'it',1,'',1,34)`)
   const base = await ctx.listen()
-  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM ?? '/usr/bin/chromium' })
-  t.after(() => browser.close())
   const page = await browser.newPage({ viewport: { width: 360, height: 800 } })
   page.setDefaultTimeout(7500)
   const errors: string[] = []
