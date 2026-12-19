@@ -19,3 +19,4 @@
 .courses button[aria-pressed=true]{color:var(--blue);border-color:var(--blue)}
 @media(max-width:480px){.courses{gap:4px 14px}.courses button{font-size:.92rem}}
 @media(max-width:350px){.courses{gap:4px 9px}.courses button{font-size:.84rem}}
+.card .actions{flex-wrap:wrap;gap:.5rem}.card .actions a{overflow-wrap:anywhere;max-width:100%}

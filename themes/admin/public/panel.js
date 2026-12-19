@@ -287,6 +287,24 @@ if (byId('login')) {
         .map((x) => new Option(x.grade + ' · ' + x.title, x.id)),
     )
     byId('parent').value = card?.parent ?? ''
+    const reuse = byId('reuse')
+    reuse.replaceChildren(new Option('Выберите вложение', ''))
+    const choices = new Map()
+    for (const item of cards)
+      for (const a of item.attachments) {
+        if (choices.has(a.fileId) || a.format === 'comic') continue
+        choices.set(a.fileId, a)
+        reuse.append(new Option(item.title + ' · ' + (a.label || a.format), a.fileId))
+      }
+    reuse.onchange = () => {
+      const a = choices.get(reuse.value)
+      reuse.value = ''
+      if (!a) return
+      if (!links.length && (comic || a.format !== 'pdf'))
+        return notice('Сначала выберите основной файл', true)
+      links.push({ ...a })
+      drawLinks()
+    }
     links = structuredClone(card?.attachments ?? [])
     drawLinks()
     byId('lessons').replaceChildren()
@@ -344,6 +362,39 @@ if (byId('login')) {
       setBusy(false)
     }
   }
+  byId('review').onclick = () => {
+    if (!form.reportValidity()) return
+    if (!fileId) return notice('Сначала прикрепите файл', true)
+    const summary = byId('summary')
+    const subject = field('subject').selectedOptions[0].text
+    const grade = [field('grade').value, field('section').value].filter(Boolean).join('-')
+    const type = comic ? 'Комикс' : field('kind').selectedOptions[0].text
+    const open = make('a', 'Открыть основной файл')
+    open.href = byId('open').href
+    open.target = '_blank'
+    summary
+      .querySelector('article')
+      .replaceChildren(
+        make(
+          'small',
+          [
+            subject,
+            grade + ' класс',
+            type,
+            field('lesson').value && 'Урок № ' + field('lesson').value,
+            field('date').value,
+          ]
+            .filter(Boolean)
+            .join(' · '),
+        ),
+        make('h2', field('title').value),
+        make('p', field('description').value),
+        ...links.map((a) => make('p', a.label || a.format.toUpperCase())),
+        open,
+      )
+    summary.showModal()
+  }
+  byId('dismiss').onclick = () => byId('summary').close()
   form.onsubmit = async (e) => {
     e.preventDefault()
     if (busy) return

@@ -99,22 +99,37 @@ export class Publishing implements Module {
     const legacy = config.legacy
     if (!legacy) migrated(app, { db, config, views, admin })
     const original = legacy ? await registerLegacy(app, legacy) : ''
+    async function renderCatalog() {
+      const all = await catalog.list(true, !!legacy)
+      const cards = all
+        .filter((c) => !c.parent || !all.some((p) => p.id === c.parent))
+        .map((c) => ({ ...c, variants: all.filter((v) => v.parent === c.id) }))
+      return views.render('catalog', {
+        cards,
+        original,
+        legacy: !!legacy || all.some((c) => c.id === 'white-v5'),
+      })
+    }
+    // В памяти только одна публичная страница. Версии сверяются с БД на каждый запрос.
+    let cache: { key: string; page: Promise<string> } | undefined
     for (const url of ['/', '/index.html'])
       app.get(url, async (_, reply) => {
-        const all = await catalog.list(true)
-        const cards = all
-          .filter((c) => !c.parent || !all.some((p) => p.id === c.parent))
-          .map((c) => ({ ...c, variants: all.filter((v) => v.parent === c.id) }))
+        const key = (
+          await db.query(
+            "SELECT coalesce(string_agg(id||':'||revision,',' ORDER BY id),'') AS key FROM materials WHERE status='published'",
+          )
+        ).rows[0].key
+        if (!cache || cache.key !== key) {
+          const page = renderCatalog()
+          cache = { key, page }
+          page.catch(() => {
+            if (cache?.page === page) cache = undefined
+          })
+        }
         return reply
           .type('text/html')
           .header('Cache-Control', 'no-store')
-          .send(
-            await views.render('catalog', {
-              cards,
-              original,
-              legacy: !!legacy || all.some((c) => c.id === 'white-v5'),
-            }),
-          )
+          .send(await cache.page)
       })
     app.get<{ Params: { id: string }; Querystring: { download?: string } }>(
       '/collection/:id.html',

@@ -82,6 +82,10 @@ test('Каталог 1.2.2 целиком на стенде без статич�
     await page.goto(base + '/' + path, { waitUntil: 'networkidle' })
     if (path.startsWith('collection/'))
       await page.waitForSelector('.sheet:not([hidden]) img:nth-child(12)', { timeout: 5000 })
+    if (path.includes('5-it-info')) {
+      await page.click('#mode')
+      await page.waitForSelector('.sheet:not([hidden]) .transcript', { timeout: 4000 })
+    }
     if (path.includes('train')) assert.equal(await page.inputValue('#page'), '3')
   }
   assert.deepEqual(failures, [])

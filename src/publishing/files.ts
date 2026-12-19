@@ -2,7 +2,7 @@ import { Problem } from '../core/config.ts'
 import { createHash, randomUUID } from 'node:crypto'
 import { writeFile, rename, rm, stat, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { Pool } from 'pg'
+import type { Pool, PoolClient } from 'pg'
 import { inspectPdf } from './pdf.ts'
 
 export class Files {
@@ -12,13 +12,17 @@ export class Files {
     this.db = db
     this.root = root
   }
-  async verify(id: string, file: { format: string; sha256: string; pages: number }) {
+  async verify(
+    id: string,
+    file: { format: string; sha256: string; pages: number },
+    client: Pool | PoolClient = this.db,
+  ) {
     try {
       if (file.format !== 'comic') {
         const data = await readFile(join(this.root, id))
         if (createHash('sha256').update(data).digest('hex') !== file.sha256) throw Error()
       } else {
-        const resources = await this.db.query('SELECT sha256 FROM resources WHERE owner_id=$1', [id])
+        const resources = await client.query('SELECT sha256 FROM resources WHERE owner_id=$1', [id])
         if (resources.rowCount) {
           for (const r of resources.rows)
             if (

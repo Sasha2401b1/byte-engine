@@ -37,7 +37,7 @@ export class Comics implements Module {
         const result = preview
           ? await db.query("SELECT file_id, 'Предпросмотр' AS title FROM comics WHERE file_id=$1", [id])
           : await db.query(
-              "SELECT coalesce(i.reader,m.file_id) file_id,title FROM materials m LEFT JOIN imports i ON i.material_id=m.id AND i.original=m.file_id WHERE m.id=$1 AND status='published' AND (kind='c' OR i.reader IS NOT NULL)",
+              "SELECT coalesce(i.reader,m.file_id) file_id,title,kind FROM materials m LEFT JOIN imports i ON i.material_id=m.id AND i.original=m.file_id WHERE m.id=$1 AND status='published' AND (kind='c' OR i.reader IS NOT NULL)",
               [id],
             )
         if (!result.rowCount) throw new Problem(404, 'Комикс не найден')
@@ -45,10 +45,11 @@ export class Comics implements Module {
           "SELECT path FROM resources WHERE owner_id=$1 AND path LIKE '%/index.html'",
           [result.rows[0].file_id],
         )
-        if (series.rowCount) return reply.redirect('/' + series.rows[0].path)
+        if (series.rowCount)
+          return reply.redirect((preview ? '/admin/preview/' : '/') + series.rows[0].path)
         const pages = await db.query(
-          'SELECT number,width,height FROM comic_pages WHERE comic_id=$1 ORDER BY number',
-          [result.rows[0].file_id],
+          'SELECT p.number,p.width,p.height,r.transcript FROM comic_pages p LEFT JOIN reading_pages r ON r.material_id=$2 AND r.number=p.number WHERE comic_id=$1 ORDER BY p.number',
+          [result.rows[0].file_id, preview ? null : id],
         )
         return reply
           .type('text/html')
@@ -57,6 +58,7 @@ export class Comics implements Module {
             await views.render('comic', {
               id,
               title: result.rows[0].title,
+              lesson: !preview && result.rows[0].kind !== 'c',
               pages: pages.rows,
               preview,
               prefix: prefix + id,

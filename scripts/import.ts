@@ -172,7 +172,7 @@ async function run(tx?: PoolClient) {
     )
   }
   for (const { c, parent } of rows) {
-    await source.get(c.entry)
+    const entry = await source.get(c.entry)
     const digest = hash(JSON.stringify([parent, c, order.indexOf(parent ?? c.id)]))
     const old = (
       await tx?.query(
@@ -216,7 +216,15 @@ async function run(tx?: PoolClient) {
       deep && ['tiled-html-v1', 'series-reader'].includes(c.format) ? await reader(c, add) : null
     if (c.kind === 'c' && view) files.unshift({ id: view, label: '', paths: [] })
     if (deep && !files.length) throw Error(c.id)
-    if (!add) continue
+    if (!add) {
+      if (deep)
+        await pageContent(
+          c,
+          entry.toString(),
+          write && old?.digest === digest && old.revision === 1 ? tx : undefined,
+        )
+      continue
+    }
     await add.query(
       "INSERT INTO materials(id,title,description,language,kind,file_id,status,published_at,parent,sort_index) VALUES($1,$2,$3,'ru',$4,$5,'published',now(),$6,$7)",
       [
@@ -237,6 +245,7 @@ async function run(tx?: PoolClient) {
       files[0].id,
       view,
     ])
+    await pageContent(c, entry.toString(), add)
     for (const [i, f] of files.entries()) {
       await add.query('INSERT INTO attachments VALUES($1,$2,$3,$4)', [c.id, i + 1, f.id, f.label])
       for (const p of f.paths)
@@ -276,4 +285,51 @@ try {
   if (report.conflicts.length) process.exitCode = 2
 } finally {
   await db?.end()
+}
+
+async function pageContent(c: Item, html: string, tx?: PoolClient) {
+  if (c.format === 'series-reader') {
+    const dir = c.entry.slice(0, -10)
+    const book = resourcePaths.find((p) => p.startsWith(dir) && p.endsWith('/book.js'))
+    let pages
+    if (book) {
+      const bytes = await source.get(book)
+      if (hash(bytes) !== manifest.get(book)) throw Error(book)
+      const json = bytes.toString().match(/const BOOK = (\[[\s\S]*?\]);/)?.[1]
+      if (!json) throw Error(book)
+      pages = JSON.parse(json)
+      if (pages.length !== c.pages + 1) throw Error(book)
+    }
+    for (let n = 1; n <= c.pages; n++) {
+      const page = book ? pages[n] : { resource: dir + 'pages/' + String(n).padStart(2, '0') + '.json' }
+      if (!book && !manifest.has(page.resource)) throw Error(page.resource)
+      if (tx)
+        await tx.query('INSERT INTO reading_pages VALUES($1,$2,NULL,$3) ON CONFLICT DO NOTHING', [
+          c.id,
+          n,
+          page,
+        ])
+    }
+  } else if (c.textMode) {
+    for (const section of html.matchAll(
+      /<section\b[^>]*data-page="(\d+)"[^>]*>([\s\S]*?)<\/section>/g,
+    )) {
+      const raw = section[2].match(/<div class="transcript">([\s\S]*?)<\/div>/)?.[1]
+      if (!raw) continue
+      const text = raw
+        .replace(/<\/(h2|p)>/g, '\n')
+        .replace(/<[^>]*>/g, '')
+        .replaceAll('&lt;', '<')
+        .replaceAll('&gt;', '>')
+        .replaceAll('&quot;', '"')
+        .replaceAll('&amp;', '&')
+        .trim()
+      if (tx)
+        await tx.query('INSERT INTO reading_pages VALUES($1,$2,$3,NULL) ON CONFLICT DO NOTHING', [
+          c.id,
+          Number(section[1]),
+          text,
+        ])
+    }
+  }
 }

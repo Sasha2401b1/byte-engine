@@ -3,15 +3,15 @@
 <link rel="stylesheet" href="/assets/reader.css"><script defer src="/assets/reader.js"></script></head>
 <body data-id="<%= id %>" data-prefix="<%= prefix %>">
 <header><a href="/"><img src="/assets/mark.svg" alt="">Байт знаний</a>
-<a href="/?section=comics#materials">Комиксы</a><button id="save" <%= preview?'hidden':'' %>>В закладки</button></header>
-<div class="title">Комикс<h1><%= title %></h1></div>
+<a href="<%= lesson?'/#materials':'/?section=comics#materials' %>"><%= lesson?'Материалы':'Комиксы' %></a><button id="save" <%= preview?'hidden':'' %>>В закладки</button></header>
+<div class="title"><%= lesson?'Учебный материал':'Комикс' %><h1><%= title %></h1></div>
 <main><div class="tools" role="group" aria-label="Чтение"><div><button id="back" aria-label="Предыдущая страница">←</button><form id="jump"><input id="page" type="number" inputmode="numeric" min="1" max="<%= pages.length %>" value="1" aria-label="Страница"><span>из <%= pages.length %></span></form><button id="forward" aria-label="Следующая страница">→</button></div>
-<div><button id="smaller" aria-label="Уменьшить">−</button><button id="size" aria-label="Сбросить масштаб">100%</button><button id="bigger" aria-label="Увеличить">+</button></div><div><button id="mode" hidden title="Текст страницы без схем и иллюстраций">Текст</button><button id="expand">На весь экран</button></div><progress id="progress" value="1" max="<%= pages.length %>"></progress></div>
+<div><button id="smaller" aria-label="Уменьшить">−</button><button id="size" aria-label="Сбросить масштаб">100%</button><button id="bigger" aria-label="Увеличить">+</button></div><div><button id="mode" <%= pages.some(p=>p.transcript)?"":"hidden" %> title="Текст страницы без схем и иллюстраций">Текст</button><button id="expand">На весь экран</button></div><progress id="progress" value="1" max="<%= pages.length %>"></progress></div>
 <div id="status" role="status"></div><button id="again" hidden>Повторить загрузку</button>
 <article id="viewport"><div id="rail">
 <% for(const p of pages){ %>
 <section hidden class="sheet" data-page="<%= p.number %>" style="--w:<%= p.width %>px;--ratio:<%= p.width/p.height %>">
-<div class="picture" role="img" aria-label="Страница <%= p.number %>" style="aspect-ratio:<%= p.width %>/<%= p.height %>"></div></section>
+<div class="picture" role="img" aria-label="Страница <%= p.number %>" style="aspect-ratio:<%= p.width %>/<%= p.height %>"></div><% if(p.transcript){ %><div class="transcript"><% for(const line of p.transcript.split('\n')){ %><p><%= line %></p><% } %></div><% } %></section>
 <% } %>
-</div></article><div id="end" hidden><a href="/?section=comics#materials">← К комиксам</a></div>
+</div></article><div id="end" hidden><a href="<%= lesson?'/#materials':'/?section=comics#materials' %>">← В каталог</a></div>
 </main></body></html>

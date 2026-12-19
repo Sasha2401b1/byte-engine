@@ -29,8 +29,9 @@
 <label>Язык материала<input name="language" list="languages" required placeholder="Код языка, например ru" pattern="[a-z]{2,3}(-[A-Za-z0-9]{2,8})*" maxlength="32"><datalist id="languages"><option value="ru">Русский</option><option value="en">Английский</option></datalist></label>
 <label class="wide">Краткое описание<textarea rows="5" maxlength="1000" name="description"></textarea></label>
 <div class="wide"><h2>Уроки и классы</h2><div id="lessons"></div><button type="button" id="addLesson">+ Привязать урок</button></div>
-<div class="wide"><h2>Вложения</h2><div id="links"></div><label>Добавить PDF или STEP<input type="file" id="extra" accept=".pdf,.step,.stp"></label></div>
+<div class="wide"><h2>Вложения</h2><div id="links"></div><label>Использовать файл из другой карточки<select id="reuse"></select></label><label>Добавить PDF или STEP<input type="file" id="extra" accept=".pdf,.step,.stp"></label></div>
 </div>
-<div class="buttons"><button id="publish" class="primary" value="published">Опубликовать</button><button id="draft" value="draft">Сохранить черновик</button></div>
+<dialog id="summary"><article></article><button type="button" id="dismiss">Закрыть</button></dialog>
+<div class="buttons"><button type="button" id="review">Предпросмотр карточки</button><button id="publish" class="primary" value="published">Опубликовать</button><button id="draft" value="draft">Сохранить черновик</button></div>
 </form><div class="tools"><button id="previous">Вернуть предыдущую версию в черновики</button><button id="trash">В корзину</button></div></section>
 </main></body></html>

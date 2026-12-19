@@ -20,6 +20,8 @@ export function migrated(app: FastifyInstance, { db, config }: Services) {
     '/lessons/*',
     '/materials/*',
     '/comics/*',
+    '/admin/preview/comics/*',
+    '/admin/preview/assets/*',
     '/assets/videos.css',
     '/assets/kompas-vilka.jpg',
     '/assets/comics.js',
@@ -27,6 +29,9 @@ export function migrated(app: FastifyInstance, { db, config }: Services) {
   ]) {
     app.get(url, async (req, reply) => {
       let path = req.url.split('?')[0].slice(1)
+      const preview = path.startsWith('admin/preview/')
+      if (preview) path = path.slice('admin/preview/'.length)
+      if (preview && path.startsWith('assets/')) return reply.redirect('/' + path)
       if (path.endsWith('/')) path += 'index.html'
       reply.header('Cache-Control', 'private, no-store')
       const entry = (
@@ -58,8 +63,8 @@ export function migrated(app: FastifyInstance, { db, config }: Services) {
       }
       const r = (
         await db.query(
-          `SELECT sha256 FROM resources WHERE path=$1 AND (owner_id IS NULL OR EXISTS(SELECT FROM materials WHERE file_id=owner_id AND status='published'))`,
-          [path],
+          `SELECT sha256 FROM resources WHERE path=$1 AND ($2 OR owner_id IS NULL OR EXISTS(SELECT FROM materials WHERE file_id=owner_id AND status='published'))`,
+          [path, preview],
         )
       ).rows[0]
       if (!r) throw new Problem(404, 'Страница недоступна')

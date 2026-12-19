@@ -11,7 +11,7 @@ const selectCards = `SELECT m.id,m.title,m.description,m.language,m.kind,m.statu
  FROM attachments a JOIN files af ON af.id=a.file_id WHERE a.material_id=m.id) attachments,
  (SELECT coalesce(json_agg(json_build_object('subject',x.subject,'grade',x.grade,'lesson',x.number,'date',to_char(x.lesson_date,'YYYY-MM-DD'),'section',x.section) ORDER BY y.position),'[]')
  FROM lesson_materials y JOIN lessons x ON x.id=y.lesson_id WHERE y.material_id=m.id AND y.position>1) lessons,
- m.revision AS version,m.published_at AS "publishedAt",l.grade,l.subject,l.number AS lesson,
+ m.published_at AS "publishedAt",l.grade,l.subject,l.number AS lesson,
  to_char(l.lesson_date,'YYYY-MM-DD') AS date,s.name AS "subjectName",t.name AS "typeName",f.pages
  FROM materials m JOIN lesson_materials lm ON lm.material_id=m.id AND lm.position=1
  JOIN lessons l ON l.id=lm.lesson_id JOIN subjects s ON s.id=l.subject
@@ -23,12 +23,14 @@ export class Catalog {
     this.files = files
     this.db = db
   }
-  async list(publicOnly: boolean) {
+  async list(publicOnly: boolean, legacy = false) {
     return (
       await this.db.query<Card>(
         selectCards +
           (publicOnly
-            ? " WHERE m.status='published' ORDER BY m.sort_index NULLS FIRST,m.published_at DESC"
+            ? " WHERE m.status='published' " +
+              (legacy ? 'AND NOT EXISTS(SELECT FROM imports WHERE material_id=m.id)' : '') +
+              ' ORDER BY m.sort_index NULLS FIRST,m.published_at DESC'
             : ' ORDER BY m.updated_at DESC'),
       )
     ).rows
@@ -71,14 +73,14 @@ export class Catalog {
           await tx.query("SELECT * FROM files WHERE id=$1 AND format IN ('pdf','step')", [link.fileId])
         ).rows[0]
         if (!extra) throw new Problem(400, 'Неверное вложение')
-        if (data.status === 'published') await this.files.verify(link.fileId, extra)
+        if (data.status === 'published') await this.files.verify(link.fileId, extra, tx)
       }
       const file = await tx.query('SELECT format,sha256,pages FROM files WHERE id=$1 FOR UPDATE', [
         data.fileId,
       ])
       if (file.rows[0]?.format !== (data.kind === 'c' ? 'comic' : 'pdf'))
         throw new Problem(400, 'Файл не соответствует типу материала')
-      if (data.status === 'published') await this.files.verify(data.fileId, file.rows[0])
+      if (data.status === 'published') await this.files.verify(data.fileId, file.rows[0], tx)
       const lessons = [
         { ...data, section: data.section ?? old?.section ?? '' },
         ...(data.lessons ?? old?.lessons ?? []),

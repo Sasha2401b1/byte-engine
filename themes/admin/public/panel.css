@@ -364,3 +364,17 @@ textarea {
 .fields > * {
   min-width: 0;
 }
+#summary {
+  border: 0;
+  border-radius: 18px;
+  max-width: min(90vw, 540px);
+  padding: 24px;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+#summary::backdrop {
+  background: #10244480;
+}
+#summary article {
+  margin-bottom: 20px;
+}
