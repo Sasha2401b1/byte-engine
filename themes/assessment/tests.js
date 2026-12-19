@@ -131,9 +131,9 @@ async function exam(s,t){
  const done=i=>answered(answers[i])||t.files.some(f=>f.position===i)
  const missing=()=>qs.flatMap((_,i)=>done(i)?[]:[i+1])
  function persist(){dirty=!!queue.items.length;if(dirty)localStorage.setItem(key,JSON.stringify(queue));else localStorage.removeItem(key)}
- async function accepted(){
+ async function accepted(expired=false){
  stopped=true;clearInterval(timer);clearTimeout(timeout);dirty=false;localStorage.removeItem(key)
- show(panel(el('h1','Работа принята сервером'),button('К списку',home,'main')))
+ show(panel(el('h1','Работа принята сервером'),expired?'Срок истёк. Последние несинхронизированные изменения не вошли в работу.':'',button('К списку',home,'main')))
  }
  async function sync(){
  if(busy||stopped)return
@@ -143,7 +143,7 @@ async function exam(s,t){
  const item=queue.items[0]
  state.textContent='Сохранение…'
  const r=await api('save',{...ref,...item,version:queue.version})
- if(r.ended){if(r.accepted)return accepted();throw Error('Попытка аннулирована')}
+ if(r.ended){if(r.accepted)return accepted(r.expired);throw Error('Попытка аннулирована')}
  queue.version=r.version;queue.items.shift();persist()
  if(item.position===index)feedback.textContent=[r.key&&'Ответ · '+JSON.stringify(r.key),r.explanation].filter(Boolean).join(' ')
  }
@@ -170,8 +170,12 @@ async function exam(s,t){
  file.accept=t.formats.map(x=>x==='txt'?'text/plain':'image/'+x).join(',')
  const row=line(file.label,button('Прикрепить',async()=>{
  await sync();if(busy||dirty)throw Error('Дождитесь сохранения')
- const r=await api('upload',{...ref,version:queue.version,position:i,file:await fileText(file.files[0])})
- if(r.ended)return accepted()
+ const payload=await fileText(file.files[0])
+ if(busy||dirty)throw Error('Дождитесь сохранения')
+ busy=true
+ let r
+ try{r=await api('upload',{...ref,version:queue.version,position:i,file:payload})}finally{busy=false}
+ if(r.ended)return accepted(r.expired)
  queue.version=r.version;t.files.push({position:i});row.replaceChildren('Файл принят');update()
  }))
  return doneFile(i)?'Файл принят':row
@@ -186,20 +190,36 @@ async function exam(s,t){
  if(busy||dirty||stopped)throw Error('Остались несохранённые ответы')
  if(!t.skip&&missing().length)throw Error('Ответьте на все вопросы')
  if(!confirm('Пропуски · '+(missing().join(', ')||'нет')+'. Сдать работу?'))return
- const r=await api('submit',{...ref,version:queue.version})
- if(r.accepted)await accepted()
+ place.inert=nav.inert=true
+ try{const r=await api('submit',{...ref,version:queue.version})
+ if(r.accepted)await accepted()}finally{place.inert=nav.inert=false}
  },'main')
  show(el('h2',s.title),box('ticker line',state,clock),progress,place,nav,el('p'),submit)
- draw(0);persist();sync()
- const end=Date.now()+Date.parse(t.deadline)-t.now,warnings=[600,300,60].filter(n=>end-Date.now()>n*1000)
- let n=0
+ draw(t.back?0:t.furthest);persist();sync()
+ let end=Date.now()+Date.parse(t.deadline)-t.now,warnings=[600,300,60].filter(n=>end-Date.now()>n*1000)
+ let n=0,polling=false,paused=false
  async function tick(){
+ n++
+ if(!navigator.onLine)state.textContent='Нет соединения'
+ else if(!polling&&!busy&&!stopped&&(n%15===0||paused&&n%4===0)){
+ polling=true
+ try{
+ const r=await api('pulse',ref)
+ if(r.ended){if(r.accepted)return accepted(dirty);throw Error('Попытка аннулирована')}
+ paused=!!r.paused
+ end=Date.now()+Date.parse(r.deadline)-(paused?Date.parse(r.paused):r.now)
+ place.inert=nav.inert=submit.disabled=paused
+ state.textContent=paused?'Пауза · ответы не принимаются':dirty?'Ожидается синхронизация':'Ответ сохранён'
+ }catch(e){state.textContent=e.message}
+ finally{polling=false}
+ }
+ if(paused)return
  const left=Math.max(0,Math.ceil((end-Date.now())/1000))
  clock.textContent=Math.floor(left/60)+':'+String(left%60).padStart(2,'0')
  if(left<=warnings[0])error('Осталось минут · '+warnings.shift()/60)
  if(!navigator.onLine)state.textContent='Нет соединения'
- else if(dirty&&++n%4===0)sync()
- if(!left&&!stopped&&!busy&&n++%4===0)try{const r=await api('resume',ref);if(r.accepted)await accepted();else if(r.deadline)location.reload()}catch(e){state.textContent=e.message}
+ else if(dirty&&n%4===0)sync()
+ if(!left&&!stopped&&!busy&&n%4===0)try{const r=await api('resume',ref);if(r.accepted)await accepted();else if(r.deadline)location.reload()}catch(e){state.textContent=e.message}
  }
  timer=setInterval(tick,1000);tick()
 }
@@ -271,17 +291,18 @@ async function report(g){
  const rows=()=>data.rows.filter(r=>(r.ФИО+' '+r.Логин).toLowerCase().includes(search.value.toLowerCase())&&(status.value==='Все'||r.Статус===status.value)).sort((a,b)=>String(a[sort.value]).localeCompare(String(b[sort.value]),'ru',{numeric:true}))
  const render=()=>{
  const list=rows();count.textContent='Строк · '+list.length+' · по полю «'+sort.value+'»'
- out.replaceChildren(table(list,['№','ФИО','Класс','Вариант','Статус','Ответов','Осталось','Попытки','Баллы','Максимум','Процент','Оценка','Начало','Конец','Секунды','Активность','Комментарий','Источник'],r=>line(button('Проверить',()=>review(g,[r])),button('Статус',async()=>{
+ out.replaceChildren(table(list,['№','ФИО','Класс','Вариант','Статус','Ответов','Осталось','Попытки','Баллы','Максимум','Процент','Оценка','Начало','Конец','Секунды','Верно','Частично','Неверно','Пропущено','Проверить','Активность','Связь','Комментарий','Источник'],r=>line(button('Проверить',()=>review(g,[r])),button('Статус',async()=>{
  const value=prompt('Введите статус или оставьте пустым для сброса · Отсутствовал, Освобождён, Требуется повторная сдача, Техническая проблема')
  if(value!==null){await call('status',{seat:r.ID,status:value});await report(g)}
  }),action('+ время','extend',extend(r.ID)),action('Пересдача','retry',()=>({seat:r.ID,reason:prompt('Причина')})))))
  }
  search.oninput=status.onchange=sort.onchange=render;render()
  const stats=el('div',table([data.stats],Object.keys(data.stats)))
+ const items=data.items.length?fold('Сложные вопросы · от меньшей успешности к большей',table(data.items,Object.keys(data.items[0])),line(...['xlsx','pdf'].map(format=>button(format.toUpperCase(),()=>api('export',{deliveries:[delivery],columns:Object.keys(data.items[0]),items:true,format},'items.'+format))))):null
  const auto=field('Обновлять каждые 20 секунд','checkbox')
  const copy=button('Копировать оценки',async()=>{const list=rows();if(confirm('Строк · '+list.length+'\n'+list.map(r=>r.ФИО+' · '+(r.Оценка??'—')).join('\n')))await navigator.clipboard.writeText(list.map(r=>r.Оценка??'').join('\n'))})
  const question=field('Номер вопроса','number',1)
- show(el('h1',g.settings.title),control,stats,panel(line(search.label,status.label,sort.label,auto.label),line(count,copy),line(question.label,button('Проверить вопрос у класса',()=>review(g,rows().filter(r=>r.Попытки),+question.value-1))),out),exportsFor(()=>[delivery],rows),paper(g,data,call),fold('История',...data.history.map(h=>el('p',fmt(h.stamp)+' · '+h.action+' · '+(h.actor??'сервер'),h.batch&&['paper','import'].includes(h.action)?action('Откатить партию','undo',()=>({batch:h.batch})):null))))
+ show(el('h1',g.settings.title),control,stats,items,panel(line(search.label,status.label,sort.label,auto.label),line(count,copy),line(question.label,button('Проверить вопрос у класса',()=>review(g,rows().filter(r=>r.Попытки),+question.value-1))),out),exportsFor(()=>[delivery],rows),paper(g,data,call),fold('История',...data.history.map(h=>el('p',fmt(h.stamp)+' · '+h.action+' · '+(h.actor??'сервер'),h.change?el('span',' · '+h.change.old+' → '+h.change.points+' · '+h.change.reason):null,h.batch&&['paper','import'].includes(h.action)?action('Откатить партию','undo',()=>({batch:h.batch})):null))))
  timer=setInterval(async()=>{if(auto.checked&&!document.hidden)try{const next=await call('report');data.rows=next.rows;render();stats.replaceChildren(table([next.stats],Object.keys(next.stats)))}catch(e){error(e)}},20000)
 }
 function paper(g,data,call){

@@ -1,5 +1,5 @@
 import type { PoolClient } from 'pg'
-import {randomInt} from 'node:crypto'
+import {randomInt,createHash} from 'node:crypto'
 import {z} from 'zod'
 import katex from 'katex'
 import type {Actor} from '../auth/access.ts'
@@ -64,7 +64,7 @@ export async function assign(c:PoolClient,a:Actor,input:unknown){
  check(ids.length,'Нет получателей')
  return ids
 }
-export type Attempt={id:number;candidate:number;ordinal:number;variant:number;layout:{index:number;seed?:number}[];started:Date;deadline:Date;finished:Date|null;version:number;answers:Record<number,Entry>;result:Result|null;invalid:boolean;paused_ms:string;activity:Date}
+export type Attempt={id:number;candidate:number;ordinal:number;variant:number;layout:{index:number;seed?:number}[];started:Date;deadline:Date;finished:Date|null;version:number;answers:Record<number,Entry>;result:Result|null;invalid:boolean;paused_ms:string;activity:Date;furthest:number}
 export type Result=ReturnType<typeof summary>
 export function summary(w:Work,marks:Mark[]){
  const points=round(marks.reduce((n,m)=>n+(m.points??0),0)),max=total(w.variants[0])
@@ -134,16 +134,23 @@ export async function card(c:PoolClient,s:Seat,list:Attempt[]){
 }
 
 const entry=z.strictObject({value:z.union([z.array(z.string().max(60000)).max(100),z.strictObject({x:z.number(),y:z.number()})]),flag:z.boolean().optional(),language:z.string().max(40).optional()})
-const request=z.object({op:z.enum(['start','resume','save','submit','upload']),seat:id,attempt:id.optional(),ordinal:id.optional(),version:z.int().nonnegative().optional(),position:z.int().nonnegative().optional(),answer:entry.optional(),file:z.string().max(2800000).optional()})
+const request=z.object({op:z.enum(['start','resume','save','submit','upload','pulse']),seat:id,attempt:id.optional(),ordinal:id.optional(),version:z.int().nonnegative().optional(),position:z.int().nonnegative().optional(),answer:entry.optional(),file:z.string().max(2800000).optional()})
 export async function play(c:PoolClient,a:Actor,input:unknown){
  requireAccess(a.roles.includes('Student'))
  const d=request.parse(input)
- const s=await one(c,seats+' WHERE s.id=$1 AND s.student=$2 AND NOT d.withdrawn FOR SHARE OF d FOR UPDATE OF s',[d.seat,a.id]) as Seat
+ const s=await one(c,`SELECT s.*,d.settings,d.opens,d.closes,d.paused,d.closed,v.data
+ FROM candidates s JOIN deliveries d ON d.id=s.delivery JOIN bank_versions v ON v.item=d.item AND v.rev=d.rev
+ JOIN (${roster}) u ON u.student=s.student AND u.load=d.load
+ WHERE s.id=$1 AND s.student=$2 AND NOT d.withdrawn FOR SHARE OF d FOR UPDATE OF s`,[d.seat,a.id]) as Seat
  const p=s.settings,w=s.data
  const list=(await c.query<Attempt>('SELECT * FROM attempts WHERE candidate=$1 ORDER BY ordinal FOR UPDATE',[s.id])).rows
  let t=d.op==='start'?list.find(x=>x.ordinal===d.ordinal):list.find(x=>x.id===d.attempt)
  const now=Date.now(),end=+s.closes+s.extra*60000
- if(t?.finished)return {accepted:!t.invalid,ended:true}
+ if(t&&!t.finished&&d.op==='pulse'){
+ await c.query('UPDATE attempts SET activity=clock_timestamp() WHERE id=$1',[t.id])
+ return {now,paused:s.paused,deadline:t.deadline}
+ }
+ if(t?.finished)return {accepted:!t.invalid,ended:true,expired:d.op==='save'||d.op==='upload'}
  check(!s.status&&!s.paper&&!s.closed&&!s.paused&&now>=+s.opens,'Работа недоступна или приостановлена')
  if(!t&&d.op==='start'){
  check(d.ordinal===list.length+1&&list.length<p.attempts+s.bonus&&!list.some(x=>!x.finished)&&now<end,'Обновите список попыток')
@@ -154,35 +161,51 @@ export async function play(c:PoolClient,a:Actor,input:unknown){
  await history(c,s.delivery,a.id,'Начало',s.id,{attempt:t.id})
  }
  requireAccess(t&&!t.invalid)
- if(+t.deadline<=now){await finish(c,s.delivery,w,t,null,t.deadline);return {accepted:true,ended:true}}
- const qs=await questions(c,w,t)
- if(d.op==='start'||d.op==='resume')return {id:t.id,version:t.version,deadline:t.deadline,now,answers:t.answers,questions:qs.map(publicQuestion),skip:p.skip,back:p.back,formats:p.formats,files:(await c.query('SELECT position,format FROM submissions WHERE attempt=$1',[t.id])).rows}
+ if(+t.deadline<=now){await finish(c,s.delivery,w,t,null,t.deadline);return {accepted:true,ended:true,expired:d.op==='save'||d.op==='upload'}}
+ if(d.op==='start'||d.op==='resume')return {furthest:t.furthest,id:t.id,version:t.version,deadline:t.deadline,now,answers:t.answers,questions:(await questions(c,w,t)).map(publicQuestion),skip:p.skip,back:p.back,formats:p.formats,files:(await c.query('SELECT position,format FROM submissions WHERE attempt=$1',[t.id])).rows}
  const i=d.position
+ const hash=d.op==='upload'&&d.file?createHash('sha256').update(d.file).digest('hex'):null
+ if(hash&&i!==undefined&&(await c.query('SELECT FROM submissions WHERE attempt=$1 AND position=$2 AND request_hash=$3',[t.id,i,hash])).rowCount)
+ return {version:t.version}
  if(d.version!==t.version){
  if(d.op==='save'&&i!==undefined&&d.version===t.version-1&&JSON.stringify(entry.parse(t.answers[i]??{value:[]}))===JSON.stringify(d.answer))return {version:t.version}
  throw new Problem(409,'Версия изменилась. Откройте серверную копию.')
  }
  if(d.op==='submit'){
+ if(!p.skip){
+ const files=new Set((await c.query('SELECT position FROM submissions WHERE attempt=$1',[t.id])).rows.map(r=>r.position))
+ const answers=t.answers
+ check(t.layout.every((_,j)=>files.has(j)||filled(answers[j])),'Ответьте на все вопросы')
+ }
  await finish(c,s.delivery,w,t,a.id,new Date(now))
  return {accepted:true}
  }
- check(i!==undefined&&qs[i],'Выберите вопрос')
+ check(i!==undefined&&t.layout[i],'Выберите вопрос')
+ check(p.back||i>=t.furthest,'Возврат запрещён')
+ if(!p.skip&&i>0){
+ const files=new Set((await c.query('SELECT position FROM submissions WHERE attempt=$1',[t.id])).rows.map(r=>r.position))
+ const answers=t.answers
+ check(t.layout.slice(0,i).every((_,j)=>files.has(j)||filled(answers[j])),'Сначала ответьте на предыдущие вопросы')
+ }
+ const [q]=await questions(c,w,{...t,layout:[t.layout[i]]})
  if(d.op==='upload'){
- check(qs[i].mode==='file'&&d.file,'Ожидается файл')
- await upload(c,t.id,i,d.file,p.formats)
+ check(q.mode==='file'&&d.file,'Ожидается файл')
+ await upload(c,t.id,i,d.file,p.formats,hash!)
  }else{
  check(d.answer,'Нет ответа')
- validateEntry(qs[i],d.answer)
+ validateEntry(q,d.answer)
  t.answers[i]=d.answer
  }
- const changed=await c.query('UPDATE attempts SET answers=$2,version=version+1,activity=clock_timestamp() WHERE id=$1 AND deadline>clock_timestamp() RETURNING version',[t.id,t.answers])
+ check(Buffer.byteLength(JSON.stringify(t.answers))<=2000000,'Ответы превышают 2 МБ')
+ const changed=await c.query('UPDATE attempts SET answers=$2,furthest=greatest(furthest,$3),version=version+1,activity=clock_timestamp() WHERE id=$1 AND deadline>clock_timestamp() RETURNING version',[t.id,t.answers,i])
  check(changed.rowCount,'Срок истёк')
  const training=p.mode==='Тренировочная'
- return {version:t.version+1,key:training&&p.visible.includes('keys')&&!qs[i].program?qs[i].box??qs[i].answers:undefined,explanation:training&&p.visible.includes('explanation')&&!qs[i].program?qs[i].explanation:undefined}
+ return {version:t.version+1,key:training&&p.visible.includes('keys')&&!q.program?q.box??q.answers:undefined,explanation:training&&p.visible.includes('explanation')&&!q.program?q.explanation:undefined}
 }
 import sharp from 'sharp'
 import {statfs} from 'node:fs/promises'
-async function upload(c:PoolClient,attempt:number,i:number,file:string,allowed:string[]){
+function filled(e?:Entry){return !!e&&(!Array.isArray(e.value)||e.value.some(v=>v.trim()))}
+async function upload(c:PoolClient,attempt:number,i:number,file:string,allowed:string[],hash:string){
  let content=Buffer.from(file,'base64'),format='txt'
  check(content.length&&content.length<=2097152,'Лимит 2 МиБ')
  if(file.startsWith('iVBOR')||file.startsWith('/9j/')||file.startsWith('UklG')){
@@ -197,12 +220,12 @@ async function upload(c:PoolClient,attempt:number,i:number,file:string,allowed:s
  const text=content.toString()
  check(Buffer.from(text).equals(content)&&!/[\p{Cc}]/u.test(text.replace(/[\t\r\n]/g,''))&&!/^\s*(MZ|#!|%PDF|PK|<)/i.test(text),'Нужен обычный текст UTF-8 или фото')
  }
- check(allowed.includes(format as never)&&content.length<=2097152,'Формат запрещён или превышен лимит')
+ check(allowed.includes(format)&&content.length<=2097152,'Формат запрещён или превышен лимит')
  const disk=await statfs('.')
  check(disk.bavail*disk.bsize>128*1024**2,'Мало свободного места')
  await c.query('SELECT pg_advisory_xact_lock(394192)')
  const size=await one(c,'SELECT sum(octet_length(content)) bytes,count(*) FILTER(WHERE attempt=$1) n FROM submissions',[attempt])
  check(Number(size.bytes)+content.length<=512*1024**2&&Number(size.n)<5,'Исчерпана квота')
- check((await c.query('INSERT INTO submissions VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING',[attempt,i,format,content])).rowCount,'Файл уже принят')
+ check((await c.query('INSERT INTO submissions VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING',[attempt,i,format,content,hash])).rowCount,'Файл уже принят')
 }
 

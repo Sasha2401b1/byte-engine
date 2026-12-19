@@ -24,11 +24,14 @@ export async function register(c:PoolClient,g:Group){
  const profiles=(await c.query('SELECT account,payload FROM profiles WHERE account=ANY($1)',[g.rows.map(s=>s.student)])).rows
  return g.rows.map((s,i)=>{
  const list=g.attempts.filter(t=>t.candidate===s.id),state=status(s,list)
- const r=['Проверено','На проверке'].includes(state)?aggregate(s,list):undefined,t=r?.attempt??list.at(-1)
+ const r=['Проверено','На проверке'].includes(state)?aggregate(s,list):undefined,t=s.paper?undefined:r?.attempt??list.filter(x=>!x.invalid).at(-1)
+ const marks=t?.result?.marks
+ const right=marks?.filter((m,i)=>m.points===s.data.variants[t!.variant-1][t!.layout[i].index].points).length
+ const partial=marks?.filter(m=>m.points&&m.points>0).length
  const payload=profiles.find(p=>p.account===s.student)?.payload
  const info=payload?JSON.parse(open('profile'+s.student,payload)):{}
  const fio=[info.surname,info.name,info.middle].filter(Boolean).join(' ')||s.login
- return {'№':i+1,ФИО:fio,Логин:s.login,Класс:s.label,Предмет:s.name,Работа:s.settings.title,Тема:s.data.topics.join(', ')||s.data.title,Раздел:s.data.section,Режим:s.settings.mode,Дата:s.opens.toLocaleDateString('ru',{timeZone:s.zone}),Вариант:t?.variant??s.variant,Статус:state,Начало:t?.started.toISOString(),Конец:t?.finished?.toISOString(),Секунды:t?.finished?Math.round((+t.finished-+t.started-Number(t.paused_ms))/1000):undefined,Попытки:list.length,Баллы:r?.points,Максимум:total(s.data.variants[0]),Процент:r?round(r.percent):undefined,Оценка:r&&!r.pending?r.grade:undefined,Комментарий:t?.result?.marks.map(m=>m.comment).filter(Boolean).join(' · '),Источник:s.paper?.source??(t?'Сайт':''),Ответов:t?Object.values(t.answers).filter(e=>!Array.isArray(e.value)||e.value.some(v=>v.trim())).length:0,Осталось:t&&!t.finished?Math.max(0,Math.ceil((+t.deadline-+(s.paused??new Date()))/1000)):undefined,Активность:t?.activity.toISOString(),ID:s.id}
+ return {'№':i+1,ФИО:fio,Логин:s.login,Класс:s.label,Предмет:s.name,Работа:s.settings.title,Тема:s.data.topics.join(', ')||s.data.title,Раздел:s.data.section,Режим:s.settings.mode,Дата:s.opens.toLocaleDateString('ru',{timeZone:s.zone}),Вариант:t?.variant??s.variant,Статус:state,Начало:t?.started.toISOString(),Конец:t?.finished?.toISOString(),Секунды:t?.finished?Math.round((+t.finished-+t.started-Number(t.paused_ms))/1000):undefined,Попытки:list.length,Баллы:r?.points,Максимум:total(s.data.variants[0]),Процент:r?round(r.percent):undefined,Оценка:r&&!r.pending?r.grade:undefined,Верно:right,Частично:marks?partial!-right!:undefined,Неверно:marks?.filter(m=>m.points===0&&!m.skipped).length,Пропущено:t?.result?.skipped,Проверить:t?.result?.pending,Комментарий:t?.result?.marks.map(m=>m.comment).filter(Boolean).join(' · '),Источник:s.paper?.source??(t?'Сайт':''),Ответов:t?Object.values(t.answers).filter(e=>!Array.isArray(e.value)||e.value.some(v=>v.trim())).length:0,Осталось:t&&!t.finished?Math.max(0,Math.ceil((+t.deadline-+(s.paused??new Date()))/1000)):undefined,Активность:t?.activity.toISOString(),Связь:t&&!t.finished?(Date.now()-t.activity.getTime()<60000?'Недавно в сети':'Нет данных'):undefined,ID:s.id}
  })
 }
 type Row=Awaited<ReturnType<typeof register>>[number]
@@ -54,14 +57,14 @@ export async function dashboard(c:PoolClient,a:Actor){
 export async function service(c:PoolClient,a:Actor,input:unknown){
  const d=z.object({op:z.string(),delivery:id.optional(),seat:id.optional(),attempt:id.optional(),position:z.int().nonnegative().optional()}).passthrough().parse(input)
  if(d.op==='list')return dashboard(c,a)
- if(['start','save','resume','submit','upload'].includes(d.op))return play(c,a,d)
+ if(['start','save','resume','submit','upload','pulse'].includes(d.op))return play(c,a,d)
  teacher(a)
  if(d.op==='assign')return assign(c,a,d)
  const g=await group(c,a,id.parse(d.delivery)),key=g.d.id
  if(d.op==='report'){
  const rows=await register(c,g)
- const history=(await c.query('SELECT action,actor,stamp,batch FROM delivery_history WHERE delivery=$1 ORDER BY id DESC LIMIT 100',[key])).rows
- return {rows,stats:stats(rows),history}
+ const history=(await c.query(`SELECT * FROM (SELECT DISTINCT ON (coalesce(batch::text,id::text)) action,actor,stamp,batch,id,CASE WHEN action='Проверка' THEN detail END AS change FROM delivery_history WHERE delivery=$1 ORDER BY coalesce(batch::text,id::text),id DESC) h ORDER BY id DESC LIMIT 100`,[key])).rows
+ return {rows,stats:stats(rows),history,items:questionStats(g)}
  }
  const s=g.rows.find(r=>r.id===d.seat),t=g.attempts.find(t=>t.candidate===s?.id&&t.id===d.attempt)
  if(d.seat)requireAccess(s)
@@ -81,7 +84,7 @@ export async function service(c:PoolClient,a:Actor,input:unknown){
  check(m&&points<=q.points&&version===t.version,'Проверьте баллы и версию')
  check(m.points===null||points===m.points||reason,'Укажите причину пересмотра')
  await history(c,key,a.id,'Проверка',s.id,{attempt:t.id,index:d.position,old:m.points,points,reason})
- Object.assign(m,{points,comment,note,reviewed:true})
+ Object.assign(m,{points,comment,note,reviewed:true,skipped:m.skipped&&points===0})
  const result=summary(s.data,t.result.marks)
  await c.query('UPDATE attempts SET result=$2,version=version+1 WHERE id=$1',[t.id,result])
  return {result,version:t.version+1}
@@ -93,15 +96,15 @@ export async function service(c:PoolClient,a:Actor,input:unknown){
  return manage(c,a,g,d)
 }
 export async function exportRows(c:PoolClient,a:Actor,input:unknown){
- const d=z.object({deliveries:z.array(id).min(1).max(40),columns:z.array(z.string()).min(1).max(40),ids:z.array(id).max(5000).optional(),format:z.enum(['csv','xlsx','pdf','json']),analytics:z.boolean().default(false)}).parse(input)
+ const d=z.object({deliveries:z.array(id).min(1).max(40),columns:z.array(z.string()).min(1).max(40),ids:z.array(id).max(5000).optional(),format:z.enum(['csv','xlsx','pdf','json']),analytics:z.boolean().default(false),items:z.boolean().default(false)}).parse(input)
  const rows:Record<string,unknown>[]=[]
  for(const key of [...new Set(d.deliveries)].sort((a,b)=>a-b)){
  const g=await group(c,a,key),list=(await register(c,g)).filter(r=>!d.ids||d.ids.includes(r.ID))
- rows.push(...(d.analytics?[{Работа:g.d.settings.title,Класс:g.d.label,...stats(list)}]:list))
+ rows.push(...(d.items?questionStats(g):d.analytics?[{Работа:g.d.settings.title,Класс:g.d.label,...stats(list)}]:list))
  await history(c,key,a.id,'Экспорт')
  }
  check(rows.length&&d.columns.every(k=>Object.hasOwn(rows[0],k)),'Выберите строки и столбцы')
- if(d.ids&&!d.analytics)rows.sort((a,b)=>d.ids!.indexOf(Number(a.ID))-d.ids!.indexOf(Number(b.ID)))
+ if(d.ids&&!d.analytics&&!d.items)rows.sort((a,b)=>d.ids!.indexOf(Number(a.ID))-d.ids!.indexOf(Number(b.ID)))
  const matrix=[d.columns,...rows.map(r=>d.columns.map(k=>String(r[k]??'')))]
  return {format:d.format,matrix}
 }
@@ -194,4 +197,29 @@ async function paper(c:PoolClient,a:Actor,g:Group,input:unknown){
  await history(c,key,a.id,d.op,s.id,{before:s.paper,version:s.version+1,points},batch)
  }
  return {preview,pages,header,batch}
+}
+
+function questionStats(g:Group){
+ const data=new Map<string,{title:string,section:string,variant:number,count:number,earned:number,max:number,skipped:number,errors:Map<string,number>}>()
+ for(const s of g.rows){
+ if(s.status||s.paper)continue
+ const r=aggregate(s,g.attempts.filter(t=>t.candidate===s.id))
+ if(!r?.attempt||r.pending)continue
+ const t=r.attempt
+ t.layout.forEach((layout,i)=>{
+ const ref=s.data.variants[t.variant-1][layout.index],m=t.result!.marks[i]
+ const key=[t.variant,ref.id,ref.rev].join('.')
+ const group=data.get(key)??{title:ref.title||'№ '+ref.id,section:ref.section,variant:t.variant,count:0,earned:0,max:0,skipped:0,errors:new Map<string,number>()}
+ group.count++
+ group.earned+=m.points??0
+ group.max+=ref.points
+ if(m.skipped)group.skipped++
+ else if(m.points!==ref.points){
+ const reason=m.points?'Частично':'Неверно'
+ group.errors.set(reason,(group.errors.get(reason)??0)+1)
+ }
+ data.set(key,group)
+ })
+ }
+ return Array.from(data.values(),d=>({Вариант:d.variant,Раздел:d.section,Задание:d.title,Ответов:d.count,'Успешность, %':round(100*d.earned/d.max),Пропуски:d.skipped,Ошибки:Array.from(d.errors,([k,v])=>k+' · '+v).join(', ')})).sort((a,b)=>a['Успешность, %']-b['Успешность, %'])
 }
