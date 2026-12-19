@@ -114,5 +114,12 @@ with tempfile.TemporaryDirectory(dir=parent) as tmp:
             sql('DELETE FROM sessions')
             if 'invitations' in info['records']:
                 sql('BEGIN; DELETE FROM invitations; UPDATE accounts SET pending_secret=NULL,pending_until=NULL; COMMIT')
+            if 'studio_jobs' in info['records']:
+                sql("""BEGIN;
+                    UPDATE studio_jobs SET status=CASE WHEN status='running' THEN 'unknown' ELSE 'cancelled' END
+                    WHERE status IN ('queued','running');
+                    UPDATE studio_projects SET sync=false;
+                    UPDATE studio_preferences SET drive_token=NULL,folder=NULL,oauth_state=NULL,expires=NULL;
+                    COMMIT""")
             folder.rename(storage)
         print(info['version'], info['config'], info['records'], len(actual), 'файлов проверено')

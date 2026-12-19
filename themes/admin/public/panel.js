@@ -320,7 +320,14 @@ if (byId('login')) {
         const input = field(fieldName)
         if (input) input.value = value ?? ''
       }
-    byId('hint').textContent = card ? 'Выберите новый файл только для замены.' : ''
+    byId('hint').textContent =
+      card && comic
+        ? card.studio
+          ? 'Страницы меняются в студии. Здесь редактируется карточка.'
+          : 'Старый выпуск. Доступны правка карточки и замена ZIP. Слои из фрагментов не восстанавливаются.'
+        : card
+          ? 'Выберите новый файл только для замены.'
+          : ''
     byId('editorTitle').textContent = card ? 'Редактирование' : comic ? 'Новый комикс' : 'Новый материал'
     const live = card?.status === 'published'
     byId('publish').textContent = live ? 'Сохранить изменения' : 'Опубликовать'
@@ -457,5 +464,13 @@ if (byId('login')) {
     page = 0
     showList()
   }
-  refresh().catch(fail)
+  refresh()
+    .then(() => {
+      const card = cards.find((x) => location.hash === '#material=' + x.id)
+      if (card) {
+        byId(card.kind === 'c' ? 'comics' : 'materials').click()
+        editor(card)
+      }
+    })
+    .catch(fail)
 }

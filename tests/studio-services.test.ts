@@ -150,3 +150,66 @@ test('Две копии, расход, контекст и недоступны�
   assert.equal(jobs[0].result.usage.total_tokens, 25)
   assert.equal(http.mock.calls.length, 1)
 })
+
+test('Диапазон страниц резервируется целиком, ошибки и обрыв не повторяются', async (t) => {
+  const ctx = await setup(t)
+  const old = process.env.OPENAI_API_KEY
+  process.env.OPENAI_API_KEY = 'mock'
+  t.after(() => {
+    if (old === undefined) delete process.env.OPENAI_API_KEY
+    else process.env.OPENAI_API_KEY = old
+  })
+  const bytes = await sharp({ create: { width: 60, height: 60, channels: 3, background: 'cyan' } })
+    .png()
+    .toBuffer()
+  let calls = 0
+  t.mock.method(globalThis, 'fetch', async () => {
+    calls++
+    if (calls === 2) return new Response('', { status: 403 })
+    if (calls === 3) throw Error('offline')
+    return Response.json({ data: [{ b64_json: bytes.toString('base64') }], usage: { total_tokens: 5 } })
+  })
+  const p = project.parse({
+    name: 'Дорога',
+    series: 'Тест',
+    story: 'Путь',
+    number: 1,
+    subject: 'it',
+    grade: 5,
+    script: 'Экспедиция',
+    scriptApproved: true,
+    pages: Array.from({ length: 3 }, () => ({ id: randomUUID() })),
+  })
+  const key = (
+    await ctx.db.query('INSERT INTO studio_projects(owner_id,body) VALUES(1,$1) RETURNING id', [p])
+  ).rows[0].id
+  const queue = new Queue(ctx.db, ctx.storage)
+  queue.handlers.image = generate
+  const tasks = p.pages.map((page) => {
+    const task = request.parse({
+      kind: 'image',
+      id: randomUUID(),
+      page: page.id,
+      model: 'fake',
+      project: key,
+      rev: 1,
+      reserve: 1,
+    })
+    return { ...task, signature: context(p, task, {}).signature }
+  })
+  await ctx.db.query('INSERT INTO studio_preferences(owner_id,prefs) VALUES(1,$1)', [
+    { run: 1, issue: 2, month: 3 },
+  ])
+  await assert.rejects(queue.batch(1, tasks), /лимиты/)
+  assert.equal((await ctx.db.query('SELECT * FROM studio_jobs')).rowCount, 0)
+  await ctx.db.query('UPDATE studio_preferences SET prefs=$1', [{ run: 1, issue: 3, month: 3 }])
+  await queue.batch(1, tasks)
+  await queue.batch(1, tasks)
+  for (const _ of tasks) await queue.tick()
+  await ctx.restart()
+  assert.deepEqual(
+    (await ctx.db.query('SELECT status FROM studio_jobs ORDER BY status')).rows.map((r) => r.status),
+    ['done', 'failed', 'unknown'],
+  )
+  assert.equal(calls, 3)
+})

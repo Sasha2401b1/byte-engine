@@ -89,10 +89,11 @@ export const project = z
     scope: z.enum(['general', 'series', 'issue']).default('issue'),
     plan: text.default(''),
     script: text.default(''),
+    scriptApproved: z.boolean().default(false),
     previous: text.default(''),
     unfinished: text.default(''),
     confirmed: z.boolean().default(false),
-    pages: z.array(page).max(64),
+    pages: z.array(page).min(1).max(64),
     refs: z.array(ref).max(250).default([]),
     facts: z.array(fact).max(500).default([]),
     chats: z.array(chat).max(250).default([]),
@@ -133,12 +134,10 @@ export class Storage {
     const tmp = join(this.root, randomUUID() + '.part')
     await writeFile(tmp, data, { mode: 0o600, flag: 'wx' })
     await rename(tmp, join(this.root, id))
-    await this.db.query('INSERT INTO studio_files VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING', [
-      this.owner,
-      id,
-      mime,
-      data.length,
-    ])
+    await this.db.query(
+      "INSERT INTO studio_files VALUES($1,$2,$3,$4) ON CONFLICT(owner_id,sha) DO UPDATE SET mime=excluded.mime WHERE excluded.mime='image/png'",
+      [this.owner, id, mime, data.length],
+    )
     return id
   }
   async get(id: string) {

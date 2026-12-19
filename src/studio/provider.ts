@@ -73,9 +73,12 @@ export function context(p: Project, t: Task, settings: unknown) {
       (f.scope !== 'page' || f.page === t.page) &&
       !t.omit.includes(f.id),
   )
-  const messages = (chat?.messages ?? []).filter((m) => !m.excluded && !t.omit.includes(m.id))
+  const hidden = p.facts.filter((f) => !active.includes(f))
+  const messages = (chat?.messages ?? []).filter(
+    (m) => !m.excluded && !t.omit.includes(m.id) && !hidden.some((f) => f.source.endsWith('/' + m.id)),
+  )
   const recent = messages.slice(-12)
-  const safeSummary = p.facts.every((f) => f.active && !f.secret && f.from <= p.number) && !t.omit.length
+  const safeSummary = hidden.length === 0 && !t.omit.length
   const images = [
     ...new Set([
       ...(page?.art && t.kind === 'image' ? [page.art] : []),

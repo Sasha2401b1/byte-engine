@@ -60,14 +60,16 @@ export async function render(store: Storage, page: Page) {
           (await store.get(l.image)).toString('base64') +
           '"/>'
         : ''
-    const labels = l.text
-      .split('\n')
+    const lines = l.text.split('\n')
+    const first =
+      l.type === 'bubble' ? Math.max(size, h / 2 + size * 0.34 - (lines.length - 1) * size * 0.6) : size
+    const labels = lines
       .map(
         (line, i) =>
           '<text x="' +
           w / 2 +
           '" y="' +
-          (size + i * size * 1.2) +
+          (first + i * size * 1.2) +
           '" font-size="' +
           size +
           '" font-family="' +

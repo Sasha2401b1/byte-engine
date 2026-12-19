@@ -1,4 +1,4 @@
-import type { Pool } from 'pg'
+import type { Pool, PoolClient } from 'pg'
 import { transaction } from '../core/database.ts'
 import { Problem } from '../core/config.ts'
 import { Storage, project, type Project } from './model.ts'
@@ -43,54 +43,84 @@ export class Queue {
     this.handlers.build = (s, p, _, signal) => assemble(s, root, p, signal)
   }
   async enqueue(owner: number, t: Task) {
+    return transaction(this.db, (tx) => this.insert(tx, owner, t))
+  }
+  async batch(owner: number, tasks: Task[]) {
+    const first = tasks[0]
+    if (
+      !first ||
+      tasks.some(
+        (t) =>
+          t.project !== first.project ||
+          t.rev !== first.rev ||
+          t.kind !== 'image' ||
+          !t.page ||
+          !t.model ||
+          !t.signature,
+      ) ||
+      new Set(tasks.map((t) => t.page)).size !== tasks.length
+    )
+      throw new Problem(400, 'Проверьте диапазон')
     return transaction(this.db, async (tx) => {
-      await tx.query('SELECT pg_advisory_xact_lock(9944,$1)', [owner])
-      const existing = await tx.query('SELECT id FROM studio_jobs WHERE id=$1 AND owner_id=$2', [
-        t.id,
-        owner,
-      ])
-      if (existing.rowCount) return existing.rows[0]
-      const row = (
+      const result = []
+      for (const task of tasks) result.push(await this.insert(tx, owner, task, true))
+      return result
+    })
+  }
+  private async insert(tx: PoolClient, owner: number, t: Task, batch = false) {
+    await tx.query('SELECT pg_advisory_xact_lock(9944,$1)', [owner])
+    const existing = await tx.query('SELECT id FROM studio_jobs WHERE id=$1 AND owner_id=$2', [
+      t.id,
+      owner,
+    ])
+    if (existing.rowCount) return existing.rows[0]
+    const row = (
+      await tx.query(
+        'SELECT body FROM studio_projects WHERE id=$1 AND owner_id=$2 AND rev=$3 FOR UPDATE',
+        [t.project, owner, t.rev],
+      )
+    ).rows[0]
+    if (!row) throw new Problem(409, 'Проект изменён')
+    if (
+      batch &&
+      (!row.body.scriptApproved ||
+        !row.body.script.trim() ||
+        !row.body.pages.some((page: { id: string }) => page.id === t.page))
+    )
+      throw new Problem(409, 'Утвердите сценарий и проверьте страницы')
+    if (!this.handlers[t.kind]) throw new Problem(503, 'Сервис не подключён')
+    if (
+      t.kind === 'build' &&
+      (!row.body.pages.length || row.body.pages.some((x: { approved: boolean }) => !x.approved))
+    )
+      throw new Problem(409, 'Сначала утвердите все страницы')
+    const paid = t.kind === 'image' || t.kind === 'chat'
+    if (paid) {
+      if (!process.env.OPENAI_API_KEY) throw new Problem(503, 'На сервере не задан OPENAI_API_KEY')
+      const pref = (await tx.query('SELECT prefs FROM studio_preferences WHERE owner_id=$1', [owner]))
+        .rows[0]?.prefs
+      const totals = (
         await tx.query(
-          'SELECT body FROM studio_projects WHERE id=$1 AND owner_id=$2 AND rev=$3 FOR UPDATE',
-          [t.project, owner, t.rev],
+          "SELECT coalesce(sum(reserved) FILTER(WHERE project=$2),0) issue,coalesce(sum(reserved) FILTER(WHERE created>=date_trunc('month',now())),0) AS month FROM studio_jobs WHERE owner_id=$1 AND status NOT IN ('cancelled','failed')",
+          [owner, t.project],
         )
       ).rows[0]
-      if (!row) throw new Problem(409, 'Проект изменён')
-      if (!this.handlers[t.kind]) throw new Problem(503, 'Сервис не подключён')
       if (
-        t.kind === 'build' &&
-        (!row.body.pages.length || row.body.pages.some((x: { approved: boolean }) => !x.approved))
-      )
-        throw new Problem(409, 'Сначала утвердите все страницы')
-      const paid = t.kind === 'image' || t.kind === 'chat'
-      if (paid) {
-        if (!process.env.OPENAI_API_KEY) throw new Problem(503, 'На сервере не задан OPENAI_API_KEY')
-        const pref = (await tx.query('SELECT prefs FROM studio_preferences WHERE owner_id=$1', [owner]))
-          .rows[0]?.prefs
-        const totals = (
-          await tx.query(
-            "SELECT coalesce(sum(reserved) FILTER(WHERE project=$2),0) issue,coalesce(sum(reserved) FILTER(WHERE created>=date_trunc('month',now())),0) AS month FROM studio_jobs WHERE owner_id=$1 AND status NOT IN ('cancelled','failed')",
-            [owner, t.project],
-          )
-        ).rows[0]
-        if (
-          !pref ||
-          !t.reserve ||
-          !(
-            t.reserve <= pref.run &&
-            +totals.issue + t.reserve <= pref.issue &&
-            +totals.month + t.reserve <= pref.month
-          )
+        !pref ||
+        !t.reserve ||
+        !(
+          t.reserve <= pref.run &&
+          +totals.issue + t.reserve <= pref.issue &&
+          +totals.month + t.reserve <= pref.month
         )
-          throw new Problem(409, 'Задайте резерв и проверьте лимиты расходов')
-      }
-      await tx.query(
-        'INSERT INTO studio_jobs(id,owner_id,project,rev,kind,payload,reserved) VALUES($1,$2,$3,$4,$5,$6,$7)',
-        [t.id, owner, t.project, t.rev, t.kind, t, paid ? t.reserve : 0],
       )
-      return { id: t.id }
-    })
+        throw new Problem(409, 'Задайте резерв и проверьте лимиты расходов')
+    }
+    await tx.query(
+      'INSERT INTO studio_jobs(id,owner_id,project,rev,kind,payload,reserved) VALUES($1,$2,$3,$4,$5,$6,$7)',
+      [t.id, owner, t.project, t.rev, t.kind, t, paid ? t.reserve : 0],
+    )
+    return { id: t.id }
   }
   async tick() {
     if (this.running || this.stopped) return

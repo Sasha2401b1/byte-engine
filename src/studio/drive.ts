@@ -1,3 +1,4 @@
+import sharp from 'sharp'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type { FastifyInstance } from 'fastify'
@@ -132,7 +133,15 @@ async function client(db: Pool, owner: number, signal: AbortSignal) {
   })
   return { drive: new Drive(access_token, signal), folder: row.folder as string }
 }
+const output = z.object({
+  rev: z.int().positive(),
+  result: z.object({ png: z.array(sha).min(1).max(64), pdf: sha, zip: sha, mp4: sha }),
+})
+function exportIds(o: z.infer<typeof output>) {
+  return [...o.result.png, o.result.pdf, o.result.zip, o.result.mp4]
+}
 const manifest = z.object({
+  exports: z.array(output).default([]),
   format: z.literal(1),
   project: z.uuid(),
   rev: z.int().positive(),
@@ -161,7 +170,13 @@ export async function sync(s: Storage, d: Drive, parent: string, key: string, re
   ).rows.map((r) => project.parse(r.body))
   if (!versions.length || versions.some((p) => p.scope === 'general'))
     throw new Problem(400, 'Личные чаты не копируются')
-  const ids = new Set(versions.flatMap(assets))
+  const exports = (
+    await s.db.query(
+      "SELECT rev,result FROM studio_jobs WHERE owner_id=$1 AND project=$2 AND kind='build' AND status='done' AND rev<=$3 ORDER BY created,id",
+      [s.owner, key, rev],
+    )
+  ).rows.map((x) => output.parse(x))
+  const ids = new Set([...versions.flatMap(assets), ...exports.flatMap(exportIds)])
   const originals = (
     await s.db.query('SELECT image,original FROM studio_originals WHERE owner_id=$1 AND image=ANY($2)', [
       s.owner,
@@ -173,17 +188,20 @@ export async function sync(s: Storage, d: Drive, parent: string, key: string, re
   const files = []
   for (const item of (
     await s.db.query(
-      'SELECT sha,mime FROM studio_files WHERE owner_id=$1 AND sha=ANY($2) ORDER BY sha',
+      'SELECT sha,mime,bytes FROM studio_files WHERE owner_id=$1 AND sha=ANY($2) ORDER BY sha',
       [s.owner, [...ids]],
     )
   ).rows) {
     const old = existing.find((x) => x.name === item.sha && x.sha256Checksum === item.sha)
+    if (item.bytes > 50000000) throw new Problem(413, 'Файл превышает 50 МБ')
     const id = old?.id ?? (await d.upload(parent, item.sha, await s.get(item.sha)))
     files.push({ ...item, id })
   }
   if (files.length !== ids.size) throw error()
   const data = Buffer.from(
-    JSON.stringify(manifest.parse({ format: 1, project: key, rev, versions, files, originals })),
+    JSON.stringify(
+      manifest.parse({ format: 1, project: key, rev, versions, files, originals, exports }),
+    ),
   )
   if (data.length > 50000000) throw new Problem(413, 'История превышает 50 МБ')
   const name = 'byte-' + key + '-' + rev + '-' + digest(data) + '.json'
@@ -197,7 +215,13 @@ export async function restore(s: Storage, d: Drive, parent: string, id: string) 
   const bytes = await d.read(id, parent)
   if (!(await d.meta(id)).name.endsWith('-' + digest(bytes) + '.json')) throw error()
   const m = manifest.parse(JSON.parse(bytes.toString()))
-  const ids = new Map<string, string>()
+  if (m.rev !== m.versions.length) throw error()
+  const key = randomUUID()
+  const ids = new Map<string, string>([[m.project, key]])
+  const hashes = new Set(m.files.map((f) => f.sha))
+  for (const item of m.exports)
+    if (item.rev > m.rev || exportIds(item).some((h) => !hashes.has(h))) throw error()
+  for (const x of m.originals) if (!hashes.has(x.image) || !hashes.has(x.original)) throw error()
   const needed = new Set(m.versions.flatMap(assets))
   for (const p of m.versions) {
     if (p.scope === 'general') throw error()
@@ -218,6 +242,10 @@ export async function restore(s: Storage, d: Drive, parent: string, id: string) 
         throw error()
       needed.delete(f.sha)
     }
+    if (f.mime === 'image/png') {
+      const meta = await sharp(data, { limitInputPixels: 16000000 }).metadata()
+      if (meta.format !== 'png' || (meta.pages ?? 1) > 1) throw error()
+    }
     await s.put(data, f.mime)
   }
   if (needed.size) throw error()
@@ -228,7 +256,6 @@ export async function restore(s: Storage, d: Drive, parent: string, id: string) 
         x.image,
         x.original,
       ])
-    const key = randomUUID()
     for (const [i, p] of m.versions.entries()) {
       const body = project.parse(
         JSON.parse(
@@ -246,6 +273,11 @@ export async function restore(s: Storage, d: Drive, parent: string, id: string) 
         ])
       else await tx.query('UPDATE studio_projects SET rev=rev+1,body=$2 WHERE id=$1', [key, body])
     }
+    for (const item of m.exports)
+      await tx.query(
+        "INSERT INTO studio_jobs(id,owner_id,project,rev,kind,status,payload,result) VALUES($1,$2,$3,$4,'build','done','{}',$5)",
+        [randomUUID(), s.owner, key, item.rev, item.result],
+      )
     return { project: key }
   })
 }

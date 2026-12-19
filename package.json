@@ -15,7 +15,8 @@
     "test": "node --test tests/*.test.ts",
     "inventory": "node scripts/inventory.ts --dry-run",
     "check": "tsc -p tsconfig.check.json",
-    "browser": "node --test tests/browser.ts"
+    "browser": "node --test tests/browser.ts",
+    "studio:test": "node --test tests/studio-book.ts tests/studio-browser.ts"
   },
   "dependencies": {
     "@fastify/cookie": "11.1.6",

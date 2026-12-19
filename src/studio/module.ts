@@ -180,6 +180,9 @@ export class Studio implements Module {
       const page = project.shape.pages.element.parse(req.body)
       return reply.type('image/png').send(await render(store(req.actor!.id), page))
     })
+    app.post(prefix + '/batch', async (req) =>
+      queue.batch(req.actor!.id, z.array(request).min(1).max(64).parse(req.body)),
+    )
     app.post(prefix + '/jobs', async (req) => queue.enqueue(req.actor!.id, request.parse(req.body)))
     app.get(
       prefix + '/jobs/:id',
