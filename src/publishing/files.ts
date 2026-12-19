@@ -14,7 +14,7 @@ export class Files {
   }
   async verify(id: string, file: { format: string; sha256: string; pages: number }) {
     try {
-      if (file.format === 'pdf') {
+      if (file.format !== 'comic') {
         const data = await readFile(join(this.root, id))
         if (createHash('sha256').update(data).digest('hex') !== file.sha256) throw Error()
       } else {
