@@ -1,3 +1,4 @@
+import {assessment} from '../assessment/module.ts'
 import { privateFiles } from './private.ts'
 import { printPlan } from './print.ts'
 import { readFile } from 'node:fs/promises'
@@ -20,6 +21,7 @@ export class Education implements Module {
   async register(app: FastifyInstance, services: Services) {
     const { db, config } = services
     privateFiles(app, services)
+    assessment(app,services)
     app.get('/cabinet/identity', async (req) => ({ account: req.actor!.id, csrf: req.pageCsrf }))
     for (const [url, file] of [
       ['', 'offline.html'],

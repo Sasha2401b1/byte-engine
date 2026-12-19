@@ -223,6 +223,9 @@ export function csv(rows: Lesson[]) {
   )
 }
 export function xlsx(rows: Lesson[]) {
+  return sheet([labels, ...rows.map((x) => keys.map((k) => String(x[k])))])
+}
+export function sheet(matrix:string[][],name="КТП"){
   const zip = new ZipFile(),
     out = buffer(zip.outputStream)
   const ns = 'http://schemas.openxmlformats.org/'
@@ -237,9 +240,9 @@ export function xlsx(rows: Lesson[]) {
   add('xl/_rels/workbook.xml.rels', rel('worksheet', 'worksheets/sheet1.xml'))
   add(
     'xl/workbook.xml',
-    `<workbook xmlns="${ns}spreadsheetml/2006/main" xmlns:r="${ns}officeDocument/2006/relationships"><sheets><sheet name="КТП" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+    `<workbook xmlns="${ns}spreadsheetml/2006/main" xmlns:r="${ns}officeDocument/2006/relationships"><sheets><sheet name="${name}" sheetId="1" r:id="rId1"/></sheets></workbook>`,
   )
-  const data = [labels, ...rows.map((x) => keys.map((k) => String(x[k])))]
+  const data = matrix
     .map(
       (r) =>
         '<row>' +

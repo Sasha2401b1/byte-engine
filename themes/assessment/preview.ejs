@@ -1,0 +1,40 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title><%=title%></title>
+<style>
+*{box-sizing:border-box}body{max-width:780px;margin:2em auto;padding:16px;font:16px/1.5 system-ui;color:#172541;overflow-wrap:anywhere}body.phone{max-width:390px}
+article{border-top:1px solid #bac8d9;margin-top:22px}img{max-width:100%;max-height:420px;object-fit:contain;cursor:zoom-in}img.large{max-height:none;width:100%}textarea,select,input:not([type=checkbox],[type=radio]),audio,video{max-width:100%;padding:8px}textarea{width:100%;min-height:110px}label{display:block;padding:6px}table{width:100%;border-collapse:collapse;table-layout:fixed}td{padding:5px;border:1px solid #9faac0}
+pre,.fragment{white-space:pre-wrap}pre{padding:10px;background:#eff4fa;tab-size:4}pre span{color:#7650ab;font-weight:bold}pre i{color:#517294;user-select:none}small{color:#546985}math{font-size:1.25em}h2{font-size:1.1em}h2,h3{break-after:avoid}.paper{display:none}
+@page{size:A4;margin:16mm}@media print{body,body.phone{margin:0;padding:0;max-width:none;color:black;font:11pt/1.45 sans-serif}.screen{display:none}.paper{display:block}tr,img,pre,math,label{break-inside:avoid}article{break-inside:avoid-page}textarea{border:1px solid #999}img{max-height:110mm}select{display:none}}
+</style><script defer src="/cabinet/bank/preview.js"></script>
+<body class="<%=d.phone?'phone':''%>">
+<button class="screen" id="print">Печать</button>
+<p><%=meta.name%> · <%=meta.label%> · Вариант <%=d.variant%> <%if(minutes){%>· <%=minutes%> мин<%}%></p>
+<h1><%=title%></h1>
+<% if(d.view==='student'||d.view==='sheet'){%>ФИО ___________________ Класс ______ Дата __________<p><%=instruction%></p><%}else{%><h2><%=d.view==='key'?'Ключи преподавателя':'Критерии оценивания'%></h2><%}%>
+<% rows.forEach((q,i)=>{const m=q.mode,p=q.program; %>
+<article>
+<% if(q.section&&q.section!==rows[i-1]?.section){%><h3><%=q.section%></h3><%}%>
+<h2><%=i+1%>. <%=d.view==='sheet'?'Ответ ___________________________________':q.title%></h2>
+<small><%=modes[m]%> · <%=q.points%> б.</small>
+<% if(q.key){%><p><%=q.key.answers.join(' · ')%> <%=q.key.box?.join(', ')%> <%=q.key.explanation%></p>
+<%}else if(q.criteria){for(const c of q.criteria){%><p><%=c.label%> · <%=c.points%> б.</p><%}}else if(d.view==='student'){for(const b of q.blocks){ %>
+<% if(b.tool==='image'){%><figure><img alt="<%=b.caption%>" src="<%=b.value%>"><figcaption><%=b.caption%></figcaption></figure>
+<%}else if(b.tool==='heading'){%><h3><%=b.value%></h3>
+<%}else if(b.tool==='bold'){%><strong><%=b.value%></strong>
+<%}else if(b.tool==='list'){%><ul><% for(const line of b.value.split('\n')){%><li><%=line%></li><%}%></ul>
+<%}else if(b.tool==='table'){%><table><%for(const r of b.value.split('\n')){%><tr><%for(const cell of r.split('|')){%><td><%=cell%></td><%}%></tr><%}%></table>
+<%}else if(b.tool==='formula'){%><p><%-formula(b.value)%></p>
+<%}else if(b.tool==='code'){%><small><%=b.caption%></small><pre class="code"><%=b.value%></pre>
+<%}else if(b.tool==='link'){%><a href="<%=b.value%>"><%=b.caption||b.value%></a>
+<%}else if(b.tool==='media'){%><p><%=b.caption%></p><video controls preload="none" src="<%=b.value%>"></video>
+<%}else{%><p class="fragment"><%=b.value%></p><%}%>
+<% } %>
+<% if(p){%>
+<p>Ввод · <%=p.input%><br>Вывод · <%=p.output%><br>Лимиты · <%=p.seconds%> с, <%=p.memory%> МБ</p>
+<%for(const t of p.tests){%>Пример ввода<pre><%=t.input%></pre>Вывод<pre><%=t.output%></pre><%}%>
+<div class="screen program"><select aria-label="Язык"><%p.languages.forEach((l,j)=>{%><option value="<%=j%>"><%=l.name%></option><%})%></select>
+<%p.languages.forEach((l,j)=>{%><textarea aria-label="Решение" spellcheck="false" <%=j?'hidden':''%>><%=l.starter%></textarea><%})%><pre></pre><small>Запуск недоступен. Черновики сохраняются в этой вкладке до закрытия страницы.</small></div>
+<div class="paper">Решение<br><br><br><br><br></div>
+<%}else if(m==='select'){%><select aria-label="Ответ"><option>Выберите ответ</option><%for(const v of q.options){%><option><%=v%></option><%}%></select><p class="paper"><%=q.options.join(' / ')%></p>
+<%}else if(['single','multiple','picture','boolean'].includes(m)){for(const v of m==='boolean'?['Верно','Неверно']:q.options){%><label><input type="<%=m==='multiple'?'checkbox':'radio'%>" name="q<%=i%>"> <%if(v.startsWith('data:image/')){%><img src="<%=v%>" alt="Вариант"><%}else{%><%=v%><%}%></label><%}}else if(m==='area'){%><p>Отметьте область на изображении.</p>
+<%}else{%><p><%=q.requirements%> <%=q.unit%></p><%if(q.options.length){for(const v of q.options){%><label><%=v%> <input aria-label="Ответ"></label><%}}else{%><textarea aria-label="Ответ"></textarea><%}}}%>
+</article><%})%></body></html>
