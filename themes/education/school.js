@@ -65,6 +65,7 @@ submit($('password'), async (data) => {
 if ($('logout'))
   $('logout').onclick = async () => {
     await post('/cabinet/logout', {})
+    for(const k of Object.keys(localStorage))if(k.startsWith("byte-test:"))localStorage.removeItem(k)
     location.assign('/login')
   }
 for (const f of document.querySelectorAll('[data-op]'))
