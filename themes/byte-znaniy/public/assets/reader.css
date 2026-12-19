@@ -1,0 +1,64 @@
+@font-face{font-family:Manrope;src:url(../fonts/manrope-400.woff);font-display:swap}
+@font-face{font-family:Manrope;src:url(../fonts/manrope-700.woff);font-weight:bold;font-display:swap}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{--accent:#204fd5;--ink:#112345}
+body{margin:0;color:var(--ink);background:#f1f5fb;font:16px/1.5 Manrope,Arial,sans-serif}
+header,footer,.title,.tools,#end{max-width:1184px;margin:auto;padding:16px 22px;display:flex;align-items:center;gap:14px}
+a{color:var(--accent);text-decoration:none;font-weight:bold}
+a:hover{text-decoration:underline}
+header{background:white;border-radius:0 0 18px 18px}
+header a:first-child{margin-right:auto;display:flex;align-items:center;gap:9px;color:var(--ink);font-size:21px;letter-spacing:-.7px}
+header img{width:37px}
+.title{display:block;padding-block:20px}
+h1{font-size:clamp(21px,3vw,34px);line-height:1.21;letter-spacing:-.7px;margin:6px 0}
+.title p{margin:5px 0;color:#465977}
+button,input{font:inherit;color:inherit;padding:8px 13px;border-radius:10px;background:#eef3fc;border:1px solid transparent;font-weight:bold;min-height:42px}
+button{cursor:pointer;touch-action:manipulation}
+button:hover:not(:disabled),button[aria-pressed=true]{color:white;background:#2253d3}
+button:disabled{opacity:.42;cursor:default}
+.tools{position:sticky;z-index:5;top:0;justify-content:space-between;background:#fff;box-shadow:0 3px 14px #0e22481a;border-radius:15px;flex-wrap:wrap;gap:6px;padding:10px 14px}
+.tools>div,form{display:flex;align-items:center;gap:6px}
+#back,#forward{font-size:22px;line-height:1;background:var(--accent);color:white;min-width:50px}
+#page{width:3.3em;background:white;text-align:center;padding:5px 2px;border-color:#aec0da;appearance:textfield}
+#page::-webkit-inner-spin-button,#page::-webkit-outer-spin-button{appearance:none}
+progress{display:block;width:100%;height:4px;accent-color:#2960eb;border:0}
+progress::-webkit-progress-bar{background:#e2ebfb}
+progress::-webkit-progress-value{background:#2960eb}
+#viewport{overflow:auto;max-width:100%;margin:12px auto;overscroll-behavior-x:contain}
+#rail{width:calc(100% * var(--mag,1));padding:0 12px;min-width:100%}
+.sheet{max-width:calc(var(--mag,1) * var(--w));margin:0 auto}
+.picture{position:relative;background:#e1e9f4;display:grid;grid-template-columns:repeat(4,25%);grid-template-rows:repeat(3,1fr);overflow:hidden;isolation:isolate}
+.picture img{display:block;width:100%;height:100%;min-height:0;min-width:0;user-select:none}
+.transcript{display:none;position:relative;padding:clamp(18px,4vw,48px);background:white;line-height:1.68;font-size:1.14rem;overflow-wrap:anywhere;max-width:790px;margin:auto}
+.transcript:after{content:'';position:absolute;inset:0;pointer-events:none;background:url(stamp.svg) repeat}
+.transcript h2{font-size:1.2em;line-height:1.35}
+.transcript p{margin:.65em 0}
+.reading .transcript{display:block}
+.reading .picture{display:none}
+.reading #rail{width:100%}
+#status:not(:empty),#again{display:block;margin:10px auto;text-align:center}
+.wide header,.wide .title,.wide footer{display:none}
+.wide{background:#0b1c36}
+.wide .tools{border-radius:0;max-width:none;justify-content:center;gap:8px 20px}
+.wide #rail{padding:0}
+.wide .sheet{max-width:calc((100dvh - 106px) * var(--ratio) * var(--mag,1))}
+.wide #status,.wide #end a{color:white}
+footer,#end{justify-content:space-between;flex-wrap:wrap}
+footer{color:#4d6080;font-size:14px}
+@media(max-width:740px){
+ header,.title,footer,#end{padding:12px 14px;gap:8px;font-size:14px}
+ header a:first-child{font-size:17px;gap:6px}header img{width:28px}
+ .tools{border-radius:0;font-size:14px;padding:6px;justify-content:center;gap:5px 12px}
+ button{padding:7px 10px;min-height:37px}
+ .tools>div{gap:4px}
+ #rail{padding:0}
+ #viewport{margin:6px auto}
+ #back,#forward{min-width:43px}
+ .wide .sheet{max-width:100%}
+ .wide .tools{gap:5px}
+}
+@media(max-width:540px){.tools>div:first-child{justify-content:center;width:100%}.tools,.wide .tools{gap:4px}.tools button{padding:6px 8px}header a:nth-child(2){display:none}}
+@media(orientation:landscape) and (max-height:560px){.wide .tools{padding:3px;gap:4px;font-size:13px}.wide .tools button,.wide input{padding:3px 6px;min-height:30px}.wide .sheet{max-width:calc((100dvh - 58px) * var(--ratio) * var(--mag,1))}}
+
+h1{overflow-wrap:anywhere}

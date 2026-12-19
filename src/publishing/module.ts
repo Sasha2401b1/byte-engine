@@ -65,6 +65,8 @@ export class Publishing implements Module {
         if (legacy && existsSync(join(legacy, 'collection', id + '.html')))
           return reply.sendFile('collection/' + id + '.html', legacy)
         const card = await catalog.published(id)
+        if (card.kind === 'c')
+          return reply.header('Cache-Control', 'no-store').redirect('/comics-reader/' + id)
         return pdf(reply, card.fileId, id, req.query.download === '1')
       },
     )

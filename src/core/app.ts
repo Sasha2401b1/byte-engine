@@ -1,3 +1,4 @@
+import { Comics } from '../comics/module.ts'
 import Fastify from 'fastify'
 import cookie from '@fastify/cookie'
 import rate from '@fastify/rate-limit'
@@ -78,7 +79,7 @@ export async function build(config = settings(), db = connect()) {
       })
     }
   }
-  const modules: Module[] = [new Auth(), new Publishing()]
+  const modules: Module[] = [new Auth(), new Publishing(), new Comics()]
   for (const mod of modules) await mod.register(app, services)
   return app
 }
