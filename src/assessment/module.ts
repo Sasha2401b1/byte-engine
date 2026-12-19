@@ -230,7 +230,10 @@ async function preview(c: PoolClient, a: Actor, input: unknown) {
       ...learner(q),
       points: ref.points,
       section: ref.section,
-      key: d.view === 'key' ? { answers: q.answers, box: q.box, explanation: q.explanation } : undefined,
+      key:
+        d.view === 'key'
+          ? { answers: q.answers, tests: q.program?.tests, box: q.box, explanation: q.explanation }
+          : undefined,
       criteria: d.view === 'criteria' ? q.criteria : undefined,
     })
   }

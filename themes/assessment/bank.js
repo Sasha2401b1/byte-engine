@@ -69,7 +69,7 @@ function field(name, obj, key, type = 'text', after = () => {}) {
     input.checked = !!obj[key]
     label.prepend(input)
   } else {
-    input.value = obj[key] ?? ''
+    input.value = obj[key] ?? (select && !Object.hasOwn(type, '') ? Object.keys(type)[0] : '')
     label.append(input)
   }
   input.oninput = () => {
@@ -207,6 +207,8 @@ async function home() {
   const loadChoice = field('Нагрузка для создания', { load }, 'load', choices(), (v) => {
     load = +v
     filter.load = v
+    const picker = root.querySelector('details [name=load]')
+    if (picker) picker.value = v
   })
   root.append(el('h1', titles[kind]))
   if (!load) root.append(el('p', 'Нужна активная нагрузка. Обратитесь к владельцу.'))
@@ -217,7 +219,8 @@ async function home() {
         button(q ? '+ Создать вопрос' : '+ Создать работу', () => edit(fresh(kind)), true),
       ),
     )
-  const controls = el('section')
+  const controls = details('Поиск и фильтры')
+  controls.open = innerWidth > 600
   controls.append(
     grid(
       field('Поиск по названию, теме, тегам', filter, 'query'),
@@ -605,7 +608,7 @@ async function edit(b) {
       ),
     )
   }
-  if (b.mine)
+  if (b.mine && b.id)
     root.append(
       button('История изменений', async () => {
         const fresh = await api('get', { id: b.id })
@@ -630,6 +633,8 @@ async function edit(b) {
         history.scrollIntoView()
       }),
     )
+  if (!b.mine && !b.can_edit)
+    form.querySelectorAll('input,textarea,button,select').forEach((x) => (x.disabled = true))
   await lessons()
 }
 function questionEditor(node, q, draw) {
@@ -998,6 +1003,13 @@ async function start() {
   load = ctx.loads[0]?.id
   document.querySelector('#tools').hidden = !ctx.admin
   window.onhashchange = () => {
+    if (
+      busy ||
+      (dirty && !confirm('Перейти в другой раздел? Местная копия останется в этой вкладке.'))
+    ) {
+      history.replaceState(null, '', '#' + kind)
+      return
+    }
     filter = {}
     home().catch(fail)
   }

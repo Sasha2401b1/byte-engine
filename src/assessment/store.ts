@@ -88,6 +88,7 @@ export async function save(c: PoolClient, a: Actor, input: unknown, batch?: stri
     requireAccess(
       l.teacher === author || l.editors.includes(author) || (old.load === d.load && owner(a)),
     )
+  check(d.state === 'ready' || d.state === 'draft', 'Для архива и корзины используйте смену статуса')
   const ready = d.state === 'ready'
   let mode: string,
     level = 0,
@@ -109,6 +110,16 @@ export async function save(c: PoolClient, a: Actor, input: unknown, batch?: stri
     hash = fingerprint(q)
   } else {
     const w = work.parse(d.data)
+    // Соавтор не должен подбирать номера закрытых вопросов владельца.
+    if (old && !old.mine) {
+      const granted = new Set(
+        work
+          .parse(old.data)
+          .variants.flat()
+          .map((r) => r.id + ':' + r.rev),
+      )
+      requireAccess(w.variants.flat().every((r) => granted.has(r.id + ':' + r.rev)))
+    }
     await verifyWork(c, w, author, l.subject, ready)
     data = w
     mode = w.mode

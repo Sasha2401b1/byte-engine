@@ -15,7 +15,7 @@ pre,.fragment{white-space:pre-wrap}pre{padding:10px;background:#eff4fa;tab-size:
 <% if(q.section&&q.section!==rows[i-1]?.section){%><h3><%=q.section%></h3><%}%>
 <h2><%=i+1%>. <%=d.view==='sheet'?'Ответ ___________________________________':q.title%></h2>
 <small><%=modes[m]%> · <%=q.points%> б.</small>
-<% if(q.key){%><p><%=q.key.answers.join(' · ')%> <%=q.key.box?.join(', ')%> <%=q.key.explanation%></p>
+<% if(q.key){%><p><%=q.key.answers.join(' · ')%> <%=q.key.box?.join(', ')%> <%=q.key.explanation%></p><%for(const t of q.key.tests||[]){%><pre><%=t.input%> → <%=t.output%> · вес <%=t.weight%></pre><%}%>
 <%}else if(q.criteria){for(const c of q.criteria){%><p><%=c.label%> · <%=c.points%> б.</p><%}}else if(d.view==='student'){for(const b of q.blocks){ %>
 <% if(b.tool==='image'){%><figure><img alt="<%=b.caption%>" src="<%=b.value%>"><figcaption><%=b.caption%></figcaption></figure>
 <%}else if(b.tool==='heading'){%><h3><%=b.value%></h3>
