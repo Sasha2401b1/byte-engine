@@ -1,5 +1,6 @@
 import type { Card } from '../publishing/model.ts'
 type Templates = {
+  maintenance: { message: string }
   login: { csrf: string; registration: boolean }
   panel: { csrf: string; publish: boolean }
   catalog: { cards: Card[]; original: string; legacy: boolean }

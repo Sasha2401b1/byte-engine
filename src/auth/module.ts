@@ -1,3 +1,4 @@
+import { siteState } from '../core/state.ts'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Services, Module } from '../core/module.ts'
 import { Problem } from '../core/config.ts'
@@ -25,7 +26,8 @@ const publishing = [
   '/preview/assets/*',
 ]
 export class Auth implements Module {
-  async register(app: FastifyInstance, { db, config, admin }: Services) {
+  async register(app: FastifyInstance, services: Services) {
+    const { db, config, admin } = services
     const { base } = config
     const options = {
       path: '/',
@@ -67,18 +69,17 @@ export class Auth implements Module {
           throw new Problem(403, 'Обновите страницу для подтверждения запроса')
       }
     })
+    siteState(app, services, session)
     app.get(base + '/login', async (_, reply) => {
       const nonce = token()
       reply.setCookie(challenge, nonce, options)
-      return reply
-        .type('text/html')
-        .send(
-          await admin.render('login', {
-            csrf: nonce,
-            registration: (await db.query('SELECT registration FROM sites WHERE id=1')).rows[0]
-              .registration,
-          }),
-        )
+      return reply.type('text/html').send(
+        await admin.render('login', {
+          csrf: nonce,
+          registration: (await db.query('SELECT registration FROM sites WHERE id=1')).rows[0]
+            .registration,
+        }),
+      )
     })
     app.post(
       base + '/login',
