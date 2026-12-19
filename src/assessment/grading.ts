@@ -37,7 +37,7 @@ export function evaluate(q: Question, answer: Answer): number | null {
     const n = Number(answer[0]?.replace(',', '.')),
       target = Number(q.answers[0].replace(',', '.'))
     return answer.length === 1 &&
-      answer[0].trim() &&
+      /^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)$/.test(answer[0].trim()) &&
       Number.isFinite(n) &&
       Math.abs(n - target) <=
         (m === 'range' ? q.tolerance + Number.EPSILON * Math.max(1, Math.abs(n), Math.abs(target)) : 0)
@@ -59,4 +59,26 @@ export function evaluate(q: Question, answer: Answer): number | null {
     : q.flags.includes('partial')
       ? Math.round(((q.points * hits) / q.answers.length) * 100) / 100
       : 0
+}
+
+export type Entry = { value: Answer; language?: string; flag?: boolean }
+export type Mark = { points: number|null; skipped:boolean; comment?:string; note?:string; reviewed?:boolean }
+export const round = (n:number)=>Math.round((n+Number.EPSILON)*100)/100
+export function validateEntry(q:Question,e:Entry){
+ const v=e.value,m=q.mode
+ if(!Array.isArray(v)){check(m==='area'&&[v.x,v.y].every(n=>Number.isFinite(n)&&n>=0&&n<=1),'Проверьте координаты');return}
+ if(!v.length)return
+ const many=['order','match','groups','table','parts','gaps'].includes(m)
+ check(m!=='area'&&v.length<=(many?q.answers.length:m==='multiple'?q.options.length:1),'Лишние значения')
+ if(['single','multiple','picture','select','order'].includes(m)){
+ const items=v.filter(Boolean)
+ check(new Set(items).size===items.length&&items.every(s=>/^[1-9]\d*$/.test(s)&&Number(s)<=q.options.length),'Неверный номер')
+ }
+ if(m==='boolean')check(['Верно','Неверно',''].includes(v[0]),'Неверный выбор')
+ if(m==='programming')check(q.program?.languages.some(l=>l.name===e.language),'Проверьте язык')
+}
+export function assess(q:Question,e?:Entry,file=false):Mark{
+ if(e)validateEntry(q,e)
+ if(!e||Array.isArray(e.value)&&!e.value.some(s=>s.trim()))return {points:file?null:0,skipped:!file}
+ return {points:evaluate(q,e.value),skipped:false}
 }

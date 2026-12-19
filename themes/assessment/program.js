@@ -214,5 +214,5 @@ function programEditor(node, q, redraw) {
       draw()
     }),
   )
-  node.append(panel, approval)
+  node.append(panel, approval, field('Ручная проверка без запуска', p, 'manual', 'checkbox'))
 }
