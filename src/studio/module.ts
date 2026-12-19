@@ -1,0 +1,191 @@
+import type { FastifyInstance } from 'fastify'
+import type { Module, Services } from '../core/module.ts'
+import { owner } from '../auth/access.ts'
+import { Problem } from '../core/config.ts'
+import { project, Storage, assets, sha } from './model.ts'
+import { Queue, request } from './queue.ts'
+import { render } from './render.ts'
+import { z } from 'zod'
+import { Catalog } from '../publishing/repository.ts'
+import { Files } from '../publishing/files.ts'
+import { input } from '../publishing/model.ts'
+const rev = z.int().positive()
+export class Studio implements Module {
+  async register(app: FastifyInstance, { db, config, admin }: Services) {
+    const prefix = config.base + '/studio',
+      queue = new Queue(db, config.storage)
+    const store = (id: number) => new Storage(db, config.storage, id)
+    const catalog = new Catalog(db, new Files(db, config.storage))
+    const id = (params: unknown) => z.object({ id: z.uuid() }).parse(params).id
+    app.addHook('onReady', async () => queue.start())
+    app.addHook('onClose', async () => queue.close())
+    app.addHook('onRequest', async (req) => {
+      if (req.routeOptions.url?.startsWith(prefix) && !owner(req.actor))
+        throw new Problem(403, 'Только владелец')
+    })
+    app.get(prefix, async (req, reply) =>
+      reply.type('text/html').send(await admin.render('studio', { csrf: req.studioCsrf! })),
+    )
+    app.get(prefix + '/list', async (req) => {
+      const owner = req.actor!.id
+      const projects = (
+        await db.query(
+          "SELECT id,rev,material,updated,body->>'name' name,body->>'scope' scope,body->>'series' series FROM studio_projects WHERE owner_id=$1 ORDER BY updated DESC",
+          [owner],
+        )
+      ).rows
+      const grades = (await db.query('SELECT id FROM grades ORDER BY id')).rows
+      const subjects = (await db.query("SELECT * FROM subjects WHERE id IN ('it','tech','project')"))
+        .rows
+      const prefs = (
+        await db.query('SELECT prefs,folder FROM studio_preferences WHERE owner_id=$1', [owner])
+      ).rows[0]
+      return {
+        projects,
+        grades,
+        subjects,
+        prefs: prefs?.prefs ?? {},
+        folder: prefs?.folder,
+        ai: !!process.env.OPENAI_API_KEY,
+        drive: !!process.env.GOOGLE_CLIENT_ID,
+      }
+    })
+    app.get(prefix + '/project/:id', async (req) => {
+      const args = [id(req.params), req.actor!.id]
+      const row = (await db.query('SELECT * FROM studio_projects WHERE id=$1 AND owner_id=$2', args))
+        .rows[0]
+      if (!row) throw new Problem(404, 'Проект не найден')
+      const versions = (
+        await db.query('SELECT rev,saved FROM studio_versions WHERE project=$1 ORDER BY rev DESC', [
+          row.id,
+        ])
+      ).rows
+      return { ...row, versions }
+    })
+    app.get(prefix + '/version/:id/:rev', async (req) => {
+      const v = z.object({ rev: z.coerce.number().int().positive() }).parse(req.params)
+      const r = (
+        await db.query(
+          'SELECT v.body FROM studio_versions v JOIN studio_projects p ON p.id=v.project WHERE p.id=$1 AND p.owner_id=$2 AND v.rev=$3',
+          [id(req.params), req.actor!.id, v.rev],
+        )
+      ).rows[0]
+      if (!r) throw new Problem(404, 'Версия не найдена')
+      return r.body
+    })
+    app.post(prefix + '/save', { bodyLimit: 4 * 1024 ** 2 }, async (req) => {
+      const {
+        id,
+        rev: r,
+        body,
+      } = z.object({ id: z.uuid().optional(), rev: rev.optional(), body: project }).parse(req.body)
+      const who = req.actor!.id,
+        ids = assets(body)
+      if (
+        ids.length !==
+        (
+          await db.query(
+            "SELECT sha FROM studio_files WHERE owner_id=$1 AND sha=ANY($2) AND mime='image/png'",
+            [who, ids],
+          )
+        ).rowCount
+      )
+        throw new Problem(400, 'Недоступный рисунок')
+      const result = id
+        ? await db.query(
+            'UPDATE studio_projects SET rev=rev+1,body=$3,updated=now() WHERE id=$1 AND owner_id=$2 AND rev=$4 RETURNING id,rev',
+            [id, who, body, r],
+          )
+        : await db.query('INSERT INTO studio_projects(owner_id,body) VALUES($1,$2) RETURNING id,rev', [
+            who,
+            body,
+          ])
+      if (!result.rowCount) throw new Problem(409, 'Конфликт версий')
+      return result.rows[0]
+    })
+    app.addContentTypeParser(
+      'application/octet-stream',
+      { parseAs: 'buffer', bodyLimit: 12 * 1024 ** 2 },
+      (_, b, done) => done(null, b),
+    )
+    app.post(
+      prefix + '/image',
+      { bodyLimit: 12 * 1024 ** 2, config: { upload: 'application/octet-stream' } },
+      async (req) => ({ sha: await store(req.actor!.id).image(req.body as Buffer) }),
+    )
+    app.get(prefix + '/file/:sha', async (req, reply) => {
+      const s = store(req.actor!.id),
+        hash = z.object({ sha }).parse(req.params).sha
+      const file = (
+        await db.query('SELECT mime FROM studio_files WHERE owner_id=$1 AND sha=$2', [s.owner, hash])
+      ).rows[0]
+      if (!file) throw new Problem(404, 'Файл не найден')
+      return reply.type(file.mime).send(await s.get(hash))
+    })
+    app.post(prefix + '/render', { bodyLimit: 200000 }, async (req, reply) => {
+      const page = project.shape.pages.element.parse(req.body)
+      return reply.type('image/png').send(await render(store(req.actor!.id), page))
+    })
+    app.post(prefix + '/jobs', async (req) => queue.enqueue(req.actor!.id, request.parse(req.body)))
+    app.get(
+      prefix + '/jobs/:id',
+      async (req) =>
+        (
+          await db.query(
+            "SELECT id,kind,status,rev,result,error,reserved,updated,payload->>'page' page,payload->>'dialog' dialog FROM studio_jobs WHERE project=$1 AND owner_id=$2 ORDER BY created DESC LIMIT 150",
+            [id(req.params), req.actor!.id],
+          )
+        ).rows,
+    )
+    app.post(prefix + '/stop/:id', async (req) => {
+      const job = id(req.params)
+      const result = await db.query(
+        "UPDATE studio_jobs SET status=CASE WHEN status='running' AND kind IN ('chat','image') THEN 'unknown' ELSE 'cancelled' END WHERE id=$1 AND owner_id=$2 AND status IN ('queued','running')",
+        [job, req.actor!.id],
+      )
+      if (result.rowCount && queue.current?.id === job) queue.current.control.abort()
+      return { ok: true }
+    })
+    app.post(prefix + '/publish', async (req) => {
+      const { job, revision } = z
+        .object({ job: z.uuid(), revision: rev, confirm: z.literal(true) })
+        .parse(req.body)
+      const row = (
+        await db.query(
+          "SELECT p.*,j.result FROM studio_jobs j JOIN studio_projects p ON p.id=j.project AND j.rev=p.rev WHERE j.id=$1 AND j.owner_id=$2 AND j.status='done' AND j.kind='build' AND p.rev=$3",
+          [job, req.actor!.id, revision],
+        )
+      ).rows[0]
+      if (!row || row.published_rev === revision)
+        throw new Problem(409, 'Проверьте сборку и текущую версию')
+      const p = project.parse(row.body)
+      const old = row.material
+        ? (await catalog.list(false)).find((c) => c.id === row.material)
+        : undefined
+      if (old?.trashed) throw new Problem(409, 'Сначала восстановите карточку')
+      const data = input
+        .strip()
+        .parse({
+          title: p.name,
+          description: p.topic.slice(0, 1000),
+          subject: p.subject,
+          grade: p.grade,
+          kind: 'c',
+          language: 'ru',
+          ...old,
+          attachments: undefined,
+          lesson: old?.lesson ?? '',
+          date: old?.date ?? '',
+          fileId: row.result.fileId,
+          status: 'published',
+        })
+      return catalog.save(data, row.material ?? undefined, async (tx, key) => {
+        const changed = await tx.query(
+          'UPDATE studio_projects SET material=$2,published_rev=rev WHERE id=$1 AND rev=$3 AND published_rev IS NOT DISTINCT FROM $4',
+          [row.id, key, revision, row.published_rev],
+        )
+        if (!changed.rowCount) throw new Problem(409, 'Версия изменилась')
+      })
+    })
+  }
+}

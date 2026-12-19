@@ -1,5 +1,5 @@
 import type { Files } from './files.ts'
-import type { Pool } from 'pg'
+import type { Pool, PoolClient } from 'pg'
 import { randomUUID } from 'node:crypto'
 import { transaction } from '../core/database.ts'
 import { Problem } from '../core/config.ts'
@@ -42,7 +42,7 @@ export class Catalog {
     if (!result.rowCount) throw new Problem(404, 'Материал не найден')
     return result.rows[0]
   }
-  async save(data: Input, id?: string) {
+  async save(data: Input, id?: string, link?: (tx: PoolClient, key: string) => Promise<void>) {
     return transaction(this.db, async (tx) => {
       const old = id
         ? (await tx.query<Card>(selectCards + ' WHERE m.id=$1 FOR UPDATE OF m', [id])).rows[0]
@@ -145,6 +145,7 @@ export class Catalog {
           link.fileId,
           link.label,
         ])
+      await link?.(tx, key)
       return { id: key }
     })
   }

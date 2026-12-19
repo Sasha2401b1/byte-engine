@@ -27,6 +27,6 @@ export function uploads(app: FastifyInstance, root: string) {
 }
 declare module 'fastify' {
   interface FastifyContextConfig {
-    upload?: 'application/pdf' | 'application/zip' | 'application/step'
+    upload?: 'application/pdf' | 'application/zip' | 'application/step' | 'application/octet-stream'
   }
 }

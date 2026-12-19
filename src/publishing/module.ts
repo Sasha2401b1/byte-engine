@@ -104,7 +104,10 @@ export class Publishing implements Module {
         id,
       )
     })
-    const legacy = config.legacy
+    const legacy =
+      config.legacy && !(await db.query('SELECT 1 FROM imports LIMIT 1')).rowCount
+        ? config.legacy
+        : undefined
     if (!legacy) migrated(app, { db, config, views, admin })
     const original = legacy ? await registerLegacy(app, legacy) : ''
     async function renderCatalog() {

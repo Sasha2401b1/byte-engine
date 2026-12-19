@@ -1,6 +1,6 @@
 {
   "name": "byte-engine",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -29,6 +29,7 @@
     "qrcode-generator": "2.0.4",
     "sharp": "0.35.6",
     "yauzl": "3.4.0",
+    "yazl": "3.3.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
@@ -39,7 +40,6 @@
     "@types/yazl": "3.3.1",
     "playwright-core": "1.66.1",
     "prettier": "3.10.3",
-    "typescript": "5.9.3",
-    "yazl": "3.3.1"
+    "typescript": "5.9.3"
   }
 }

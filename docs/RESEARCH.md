@@ -79,3 +79,7 @@
 Для 0.3 проверены манифесты npm [csv-parse](https://www.npmjs.com/package/csv-parse/v/7.0.3), [otpauth](https://www.npmjs.com/package/otpauth/v/9.6.0), [@noble/hashes](https://www.npmjs.com/package/@noble/hashes), [qrcode-generator](https://www.npmjs.com/package/qrcode-generator/v/2.0.4). MIT допускает коммерческую поставку с уведомлениями и текстами лицензий. npm audit --omit=dev без известных уязвимостей на стенде. PostgreSQL 17.12 из Debian применён отдельно на стенде, в поставку не входит.
 
 Для сравнительного прогона отдельно запущен [Nginx из Debian](https://packages.debian.org/trixie/nginx) 1.26.3 с локальным конфигом. BSD-2-Clause ядра допускает коммерческое применение с сохранением уведомлений. Пакет и модули стенда в поставку движка не включены.
+
+## 2026-12-19 · Студия
+
+[yazl 3.3.1](https://github.com/thejoshwolfe/yazl) уже использовался в тестах, проверена MIT в установленном пакете. Для коммерческой поставки сохранить уведомление. [FFmpeg](https://ffmpeg.org/legal.html) вызывается отдельным процессом. Локальная сборка с libx264 использует GPL, при поставке бинарника проверить исходники, уведомления и патентные условия H.264. Движок не включает бинарник.

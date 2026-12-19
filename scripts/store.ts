@@ -9,6 +9,7 @@ export async function verifyStore(db: Pool, root: string, clean = false) {
   const expected = new Map<string, string>()
   for (const r of (
     await db.query(`SELECT id::text path,sha256 FROM files WHERE format!='comic'
+ UNION ALL SELECT 'studio/'||owner_id||'/'||sha,sha FROM studio_files
  UNION ALL SELECT 'resources/'||sha256,sha256 FROM resources
  UNION ALL SELECT f.comic_id||'/'||f.page||'-'||f.position||'.webp',t.sha256 FROM fragments f LEFT JOIN tile_checksums t USING(comic_id,page,position)`)
   ).rows)
