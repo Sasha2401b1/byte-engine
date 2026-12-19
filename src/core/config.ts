@@ -6,6 +6,25 @@ export function settings() {
     throw Error('Хранилище должно быть за пределами проекта')
   return {
     storage,
+    base: z
+      .string()
+      .regex(/^\/[a-z][a-z0-9_-]{2,47}$/)
+      .refine(
+        (s) =>
+          ![
+            '/admin',
+            '/panel',
+            '/assets',
+            '/collection',
+            '/attachment',
+            '/comics',
+            '/lessons',
+            '/materials',
+            '/comics-reader',
+            '/fonts',
+          ].includes(s),
+      )
+      .parse(process.env.ADMIN_PATH ?? '/admin2401'),
     port: z.coerce
       .number()
       .int()

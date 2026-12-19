@@ -1,9 +1,10 @@
 'use strict'
 const byId = (id) => document.getElementById(id)
+const base = document.querySelector('meta[name=base]').content
 const csrf = document.querySelector('meta[name=csrf]').content
 async function api(path, method = 'GET', data) {
   const file = data instanceof File
-  const response = await fetch('/admin/' + path, {
+  const response = await fetch(base + '/' + path, {
     method,
     headers: {
       'x-csrf-token': csrf,
@@ -21,7 +22,7 @@ async function api(path, method = 'GET', data) {
     },
     body: file ? data : JSON.stringify(data),
   })
-  if (response.status === 401 && path !== 'login') location.assign('/admin/login')
+  if (response.status === 401 && path !== 'login') location.assign(base + '/login')
   const value = await response.json()
   if (!response.ok) throw Error(value.error || 'Ошибка запроса')
   return value
@@ -38,12 +39,12 @@ if (byId('login')) {
     event.preventDefault()
     try {
       await api('login', 'POST', Object.fromEntries(new FormData(event.target)))
-      location.assign('/admin')
+      location.assign(base)
     } catch (e) {
       fail(e)
     }
   }
-} else {
+} else if (byId('material')) {
   const form = byId('material')
   let comic = false,
     cards = [],
@@ -165,7 +166,7 @@ if (byId('login')) {
   }
   function preview() {
     byId('open').hidden = !fileId
-    byId('open').href = (comic ? '/admin/comics/' : '/admin/pdf/') + fileId
+    byId('open').href = (comic ? base + '/comics/' : base + '/pdf/') + fileId
   }
   function action(label, fn) {
     const b = make('button', label)
@@ -227,7 +228,7 @@ if (byId('login')) {
       if (a.format === 'pdf') {
         const anchor = make('a', 'Посмотреть PDF')
         anchor.target = '_blank'
-        anchor.href = '/admin/pdf/' + a.fileId
+        anchor.href = base + '/pdf/' + a.fileId
         row.append(anchor)
       }
       byId('links').append(row)
@@ -435,7 +436,7 @@ if (byId('login')) {
   }
   byId('logout').onclick = () =>
     api('logout', 'POST')
-      .then(() => location.assign('/admin/login'))
+      .then(() => location.assign(base + '/login'))
       .catch(fail)
   byId('add').onclick = () => editor(null)
   byId('back').onclick = closeEditor

@@ -52,11 +52,11 @@ test('Импорт двух PDF, диапазона уроков и конфли
   assert.equal(run(0).inserted, 1)
   assert.equal(run(0).inserted, 0)
   const h = await ctx.login()
-  const [card] = (await ctx.request('/admin/materials', 'GET', undefined, h)).json()
+  const [card] = (await ctx.request('/admin2401/materials', 'GET', undefined, h)).json()
   assert.equal(card.lessons[0].lesson, 4)
   assert.equal(card.attachments.length, 2)
   await ctx.request(
-    '/admin/materials/sample',
+    '/admin2401/materials/sample',
     'PUT',
     {
       ...c,

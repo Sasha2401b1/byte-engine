@@ -20,8 +20,8 @@ export function migrated(app: FastifyInstance, { db, config }: Services) {
     '/lessons/*',
     '/materials/*',
     '/comics/*',
-    '/admin/preview/comics/*',
-    '/admin/preview/assets/*',
+    config.base + '/preview/comics/*',
+    config.base + '/preview/assets/*',
     '/assets/videos.css',
     '/assets/kompas-vilka.jpg',
     '/assets/comics.js',
@@ -29,8 +29,8 @@ export function migrated(app: FastifyInstance, { db, config }: Services) {
   ]) {
     app.get(url, async (req, reply) => {
       let path = req.url.split('?')[0].slice(1)
-      const preview = path.startsWith('admin/preview/')
-      if (preview) path = path.slice('admin/preview/'.length)
+      const preview = path.startsWith(config.base.slice(1) + '/preview/')
+      if (preview) path = path.slice((config.base.slice(1) + '/preview/').length)
       if (preview && path.startsWith('assets/')) return reply.redirect('/' + path)
       if (path.endsWith('/')) path += 'index.html'
       reply.header('Cache-Control', 'private, no-store')

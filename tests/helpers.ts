@@ -75,16 +75,16 @@ export async function setup(t: TestContext, browser = false) {
     return result
   }
   async function login() {
-    const page = await request('/admin/login')
+    const page = await request('/admin2401/login')
     const nonce = page.cookies[0]
     const data = { cookie: nonce.name + '=' + nonce.value, 'x-csrf-token': nonce.value }
-    await request('/admin/login', 'POST', owner, {}, 403)
-    await request('/admin/login', 'POST', { ...owner, password: 'incorrect' }, data, 401)
-    const auth = await request('/admin/login', 'POST', owner, data)
+    await request('/admin2401/login', 'POST', owner, {}, 403)
+    await request('/admin2401/login', 'POST', { ...owner, password: 'incorrect' }, data, 401)
+    const auth = await request('/admin2401/login', 'POST', owner, data)
     const session = auth.cookies.find((x) => x.name === '__Host-byte')!
     assert.ok(session.secure && session.httpOnly && session.sameSite === 'Strict')
     const cookie = session.name + '=' + session.value
-    const panel = await request('/admin', 'GET', undefined, { cookie })
+    const panel = await request('/admin2401', 'GET', undefined, { cookie })
     return { cookie, 'x-csrf-token': panel.body.match(/name="csrf" content="(.*?)"/)![1] }
   }
   return {

@@ -72,7 +72,7 @@ with tempfile.TemporaryDirectory(dir=parent) as tmp:
                 size += p.stat().st_size + 2048
         space(parent, 3 * size)
         run('pg_dump', '-Fc', '--no-owner', '-f', dump, db)
-        config = {k: os.getenv(k) for k in ('BYTE_THEME', 'PORT', 'NODE_ENV', 'SECURE_COOKIE')}
+        config = {k: os.getenv(k) for k in ('ADMIN_PATH', 'BYTE_THEME', 'PORT', 'NODE_ENV', 'SECURE_COOKIE')}
         meta.write_text(json.dumps(dict(version=json.loads(Path('package.json').read_text())['version'],
                                         config=config, records=counts(), files=files, dump=digest(dump))))
         with tarfile.open(plain, 'w') as tar:
@@ -107,5 +107,8 @@ with tempfile.TemporaryDirectory(dir=parent) as tmp:
             run('pg_restore', '--no-owner', '--no-acl', '--single-transaction', '-d', db, dump)
             if counts() != info['records']:
                 sys.exit('Различия в таблицах')
+            sql('DELETE FROM sessions')
+            if 'invitations' in info['records']:
+                sql('BEGIN; DELETE FROM invitations; UPDATE accounts SET pending_secret=NULL,pending_until=NULL; COMMIT')
             folder.rename(storage)
         print(info['version'], info['config'], info['records'], len(actual), 'файлов проверено')
