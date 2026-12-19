@@ -1,6 +1,8 @@
 # byte-engine
 
-**0.6.0 · на проверке** · [Банк вопросов](docs/QUESTION-BANK.md) · [Конструктор](docs/ASSESSMENT-BUILDER.md) · [Результаты и ограничения](docs/REPORT-0.6.md)
+**0.7.0 · частичная реализация на проверке** · [Проведение работ](docs/ASSESSMENT-DELIVERY.md) · [Результаты](docs/REPORT-0.7.md)
+
+**0.6.0** · [Банк вопросов](docs/QUESTION-BANK.md) · [Конструктор](docs/ASSESSMENT-BUILDER.md) · [Результаты и ограничения](docs/REPORT-0.6.md)
 
 Движок образовательной платформы «Байт знаний»
 
