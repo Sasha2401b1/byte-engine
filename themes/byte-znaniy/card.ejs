@@ -1,11 +1,14 @@
 <% const c=card, section=c.kind==='c'?'comics':c.subject, url='/collection/'+c.id+'.html'
 const day=c.date?new Date(c.date).toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}):'' %>
-<article class="card theme-<%= section %>" data-new="1" data-id="<%= c.id %>" data-pages="<%= c.pages %>" data-kind="<%= c.kind %>" data-subject="<%= c.subject %>" data-section="<%= section %>" data-grade="<%= c.grade %>" data-lesson="<%= c.lesson %>" data-tags="<%= c.subjectName %> <%= day %> <%= c.date %> <%= c.language %>" data-title="<%= c.title %>">
-<div class="card-top"><span class="subject"><svg class="ic ic-file" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4c0-1 .9-1.6 1.7-1.6h7.6L19.6 8v12a1.6 1.6 0 0 1-1.6 1.6H6.7A1.7 1.7 0 0 1 5 20V4Z"/><path d="M14 2.8V8h5M9 12.5h6M9 16.5h5"/></svg><%= c.subjectName %></span><span class="level"><%= c.grade %> класс</span>
+<article class="card theme-<%= section %>" data-new="1" data-id="<%= c.id %>" data-pages="<%= c.pages %>" data-kind="<%= c.kind %>" data-subject="<%= c.subject %>" data-section="<%= section %>" data-grades="<%= [c,...c.lessons,...c.variants].map(l=>l.grade).join(' ') %>" data-subjects="<%= [c,...c.lessons,...c.variants].map(l=>l.subject).join(' ') %>" data-grade="<%= c.grade %>" data-lesson="<%= c.lesson %>" data-tags="<%= c.subjectName %> <%= day %> <%= c.date %> <%= c.language %>" data-title="<%= c.title %>">
+<div class="card-top"><span class="subject"><svg class="ic ic-file" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4c0-1 .9-1.6 1.7-1.6h7.6L19.6 8v12a1.6 1.6 0 0 1-1.6 1.6H6.7A1.7 1.7 0 0 1 5 20V4Z"/><path d="M14 2.8V8h5M9 12.5h6M9 16.5h5"/></svg><%= c.subjectName %></span><span class="level"><%= c.grade %><%= c.section?"-"+c.section:"" %> класс</span>
 <button type="button" data-bookmark="<%= c.id %>" class="save icon-btn" aria-pressed="false" aria-label="В закладки — <%= c.title %>" title="В закладки"><svg class="ic ic-save" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 3.25h12c.7 0 1.3.6 1.3 1.3v16.4l-7.3-4.6-7.3 4.6V4.55c0-.7.6-1.3 1.3-1.3Z"/></svg></button></div>
 <h3><a href="<%= url %>"><%= c.title %></a></h3>
 <p class="meta"><% if(c.lesson){ %>Урок № <%= c.lesson %> · <% } %><%= c.typeName %> · <%= c.pages %> стр.<%= day?' · '+day:'' %></p>
 <p class="preview"><%= c.description %></p>
 <div class="actions"><a href="<%= url %>" class="read"><svg class="ic ic-book" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 6c-3-2-6-2.8-10-2v15c3-.9 6-.6 10 1.4 4-2 7-2.3 10-1.4V4c-4-.8-7 0-10 2Zm0 0v14"/></svg>Читать</a>
-<% if(c.kind!=='c'){ %><a class="bz-pdf" href="<%= url %>?download=1" download="<%= c.id %>.pdf">Скачать PDF</a><% } %>
+<% if(c.kind!=='c'){ %><a class="bz-pdf" href="<%= url %>?download=1" download="<%= c.id %>.pdf"><%= c.attachments[0].label||'Скачать PDF' %></a><% } %>
+<% for(const [index,a] of c.attachments.entries()){if(index){ %>
+<a href="/attachment/<%= c.id %>/<%= index+1 %>" download><%= a.label||a.format.toUpperCase() %></a><% }} %>
+<% for(const v of c.variants){ %><a href="/collection/<%= v.id %>.html"><%= v.grade %>-<%= v.section %> · <%= v.title %></a><% } %>
 </div></article>

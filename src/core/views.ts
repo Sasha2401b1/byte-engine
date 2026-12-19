@@ -7,6 +7,7 @@ type Templates = {
     id: string
     title: string
     pages: { number: number; width: number; height: number }[]
+    lesson: boolean
     preview: boolean
     prefix: string
   }

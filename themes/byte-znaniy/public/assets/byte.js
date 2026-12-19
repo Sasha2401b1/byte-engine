@@ -131,8 +131,8 @@
  if(!home)return;
  const more=$('.more'),empty=$('#empty');
  function render(){
-    const available=all.filter(el=>(!section||el.dataset.section===section||el.dataset.subject===section)&&(!onlySaved||saved.has(el.dataset.id)));
-    const gradeSet=new Set(available.map(el=>el.dataset.grade));
+    const available=all.filter(el=>(!section||el.dataset.section===section||(el.dataset.subjects||el.dataset.subject).split(' ').includes(section))&&(!onlySaved||saved.has(el.dataset.id)));
+    const gradeSet=new Set(available.flatMap(el=>(el.dataset.grades||el.dataset.grade).split(' ')));
     if(!gradeSet.has(grade))grade='';
     grades.forEach(b=>{
       const g=b.dataset.grade;
@@ -149,7 +149,7 @@
     }
     for(const b of $$('[data-course]')) b.setAttribute('aria-pressed',String(b.dataset.course===(section==='comics'?'':section)));
     const matches=new Set(query?find(query):all);
-    const eligible=available.filter(el=>(!grade||el.dataset.grade===grade)&&matches.has(el));
+    const eligible=available.filter(el=>(!grade||(el.dataset.grades||el.dataset.grade).split(' ').includes(grade))&&matches.has(el));
     const kinds=new Set(eligible.map(el=>el.dataset.kind));
     if(!kinds.has(format))format='';
     for(const b of $$('[data-kindpick]')){

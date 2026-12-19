@@ -337,3 +337,44 @@ textarea {
 [hidden] {
   display: none !important;
 }
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 0;
+}
+.tools > * {
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tools select,
+.tools input {
+  flex: 1 1 145px;
+}
+#library .tools {
+  padding: 16px;
+}
+#links .tools,
+#lessons .tools {
+  border-top: 1px solid #dae3f1;
+  margin-bottom: 10px;
+}
+.fields > * {
+  min-width: 0;
+}
+#summary {
+  border: 0;
+  border-radius: 18px;
+  max-width: min(90vw, 540px);
+  padding: 24px;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+#summary::backdrop {
+  background: #10244480;
+}
+#summary article {
+  margin-bottom: 20px;
+}

@@ -68,7 +68,7 @@ export async function build(config = settings(), db = connect()) {
   if (existsSync(resolve(views.root, 'public')))
     await app.register(serve, { root: resolve(views.root, 'public'), prefix: '/', decorateReply: false })
   await new Auth().register(app, services)
-  uploads(app)
+  uploads(app, config.storage)
   const modules: Module[] = [new Publishing(), new Comics()]
   for (const mod of modules) await mod.register(app, services)
   return app

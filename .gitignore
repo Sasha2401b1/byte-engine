@@ -155,3 +155,10 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# Локальные резервные копии
+*.gpg
+*.dump
+*.part
+*.key
+__pycache__/

@@ -7,7 +7,9 @@
 <p id="message" role="status"></p>
 <section id="library">
 <div class="between"><h1 id="heading">Учебные материалы</h1><button class="primary" id="add">+ Добавить PDF</button></div>
-<div class="surface"><div class="finder"><input id="filter" type="search" aria-label="Поиск по названию" placeholder="Поиск по названию"><output id="count"></output></div><div id="list"></div></div>
+<div class="surface"><div class="finder"><input id="filter" type="search" aria-label="Поиск по названию" placeholder="Поиск по названию"><output id="count"></output></div><div id="filters" class="tools">
+<select id="statusFilter" aria-label="Статус"><option value="">Все активные</option><option value="published">Опубликовано</option><option value="draft">Черновики</option><option value="trash">Корзина</option></select></div>
+<div id="list"></div><div class="tools"><button id="prev">Назад</button><output id="page"></output><button id="next">Далее</button></div></div>
 </section>
 <section id="editor" hidden>
 <button id="back">← К списку</button>
@@ -19,12 +21,17 @@
 <label class="wide">Название темы<input name="title" maxlength="200" required></label>
 <label>Предмет<select name="subject" required><option value="">Выберите предмет</option><option value="it">Информатика</option><option value="tech">Труд (технология)</option><option value="project">Индивидуальный проект</option></select></label>
 <label>Класс<select name="grade" required><option value="">Выберите класс</option><% for(let i=5;i<=11;i++){ %><option value="<%= i %>"><%= i %> класс</option><% } %></select></label>
+<label>Буква класса<input name="section" maxlength="12" placeholder="А"></label>
+<label>Вариант карточки<select id="parent"></select></label>
 <label>Номер урока<input name="lesson" type="number" min="1" max="9999"></label>
 <label>Дата урока<input name="date" type="date"></label>
 <label>Тип материала<select name="kind" required><option value="">Выберите тип</option><option value="n">Конспект</option><option value="p">Практикум</option><option value="s">Презентация</option><option value="b">Краткий урок</option></select></label>
 <label>Язык материала<input name="language" list="languages" required placeholder="Код языка, например ru" pattern="[a-z]{2,3}(-[A-Za-z0-9]{2,8})*" maxlength="32"><datalist id="languages"><option value="ru">Русский</option><option value="en">Английский</option></datalist></label>
 <label class="wide">Краткое описание<textarea rows="5" maxlength="1000" name="description"></textarea></label>
+<div class="wide"><h2>Уроки и классы</h2><div id="lessons"></div><button type="button" id="addLesson">+ Привязать урок</button></div>
+<div class="wide"><h2>Вложения</h2><div id="links"></div><label>Использовать файл из другой карточки<select id="reuse"></select></label><label>Добавить PDF или STEP<input type="file" id="extra" accept=".pdf,.step,.stp"></label></div>
 </div>
-<div class="buttons"><button id="publish" class="primary" value="published">Опубликовать</button><button id="draft" value="draft">Сохранить черновик</button></div>
-</form></section>
+<dialog id="summary"><article></article><button type="button" id="dismiss">Закрыть</button></dialog>
+<div class="buttons"><button type="button" id="review">Предпросмотр карточки</button><button id="publish" class="primary" value="published">Опубликовать</button><button id="draft" value="draft">Сохранить черновик</button></div>
+</form><div class="tools"><button id="previous">Вернуть предыдущую версию в черновики</button><button id="trash">В корзину</button></div></section>
 </main></body></html>

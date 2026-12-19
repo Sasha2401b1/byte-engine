@@ -7,6 +7,8 @@
 
 **[Установка и команды](docs/INSTALL.md)** · [Проверки и скриншоты](docs/TESTING.md) · [Схема PostgreSQL](docs/DATABASE.md) · [Формат комиксов](docs/COMICS.md)
 
+**0.2.0** · [Перенос и новый VDS](docs/MIGRATION.md) · [Резервирование и восстановление](docs/BACKUP.md) · [Результаты и ограничения](docs/REPORT-0.2.md)
+
 ## С чего начать
 
 Для продолжения работы прочитайте [инструкции Codex](AGENTS.md) и [сводку последнего сеанса](docs/SESSION.md).
