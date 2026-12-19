@@ -25,12 +25,14 @@
 
 ## Реализовано в прототипе
 
-- **01 и 02.** Публикация, редактирование и каталог уроков. GET /admin/materials, POST /admin/materials и PUT /admin/materials/:id обслуживают панель. POST /admin/pdf принимает тело application/pdf, GET /admin/pdf/:id показывает загруженный файл. Публичные адреса — /, /index.html и /collection/:id.html. Параметр download=1 служит для скачивания PDF.
-- **03, 04 и 14.** Только роль владельца. Однократное создание в CLI. GET и POST /admin/login для входа, GET /admin для панели, POST /admin/logout для отзыва сессии. Для изменяющих запросов панель передаёт X-CSRF-Token.
-- **11.** POST /admin/comics принимает application/zip. Предпросмотр через /admin/comics/:id. Опубликованный выпуск открывается из каталога в /comics-reader/:id. Каждый запрос фрагмента проверяет текущий статус.
+- **01 и 02.** Публикация, редактирование и каталог уроков. GET /admin2401/materials, POST /admin2401/materials и PUT /admin2401/materials/:id обслуживают панель. POST /admin2401/pdf принимает тело application/pdf, GET /admin2401/pdf/:id показывает загруженный файл. Публичные адреса — /, /index.html и /collection/:id.html. Параметр download=1 служит для скачивания PDF.
+- **03, 04 и 14.** [Пользователи и RBAC](USERS.md). Однократное создание в CLI. GET и POST /admin2401/login для входа, GET /admin2401 для панели, POST /admin2401/logout для отзыва сессии. Для изменяющих запросов панель передаёт X-CSRF-Token.
+- **11.** POST /admin2401/comics принимает application/zip. Предпросмотр через /admin2401/comics/:id. Опубликованный выпуск открывается из каталога в /comics-reader/:id. Каждый запрос фрагмента проверяет текущий статус.
 - **12 и 13.** Хранится код языка. Поиск, фильтрация и закладки работают в браузере в теме byte-znaniy. Перевод интерфейса и серверный поисковый индекс не реализованы.
 
-В 0.2 добавлены POST /admin/step, POST /admin/previous/:id и GET /attachment/:id/:n. Владелец управляет вариантами, классами и упорядоченными вложениями. [Импорт](MIGRATION.md), сверка хранилища и [резервирование](BACKUP.md) выполняются через CLI.
+В 0.2 добавлены POST /admin2401/step, POST /admin2401/previous/:id и GET /attachment/:id/:n. Владелец управляет вариантами, классами и упорядоченными вложениями. [Импорт](MIGRATION.md), сверка хранилища и [резервирование](BACKUP.md) выполняются через CLI.
+
+В 0.3 все приведённые пути панели используют ADMIN_PATH. [Модуль пользователей](../src/users/module.ts) регистрирует POST register, recover и account/:operation, GET account. [Доступ](../src/auth/access.ts) проверяет сессии и выдачу прав. [Политика обучения](../src/users/education.ts) принимает атрибуты доверенной записи. [Статистика](../src/statistics/module.ts) регистрирует GET statistics с периодом и выгрузкой CSV. [Состояние сайта](../src/core/state.ts) проверяется до раздачи статики. Проверки описаны в [отчёте](REPORT-0.3.md).
 
 Остальные модули остаются в плане. Видеостраница доступна через старую навигацию, управления видео в панели нет.
 

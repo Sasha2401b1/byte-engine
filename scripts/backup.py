@@ -20,6 +20,10 @@ if not re.fullmatch(r'\w+_test', db) or not os.environ['PGHOST'].startswith('/')
     sys.exit('Только локальный тестовый кластер')
 if key.stat().st_mode & 0o077 or len(key.read_bytes().splitlines()[0]) < 32:
     sys.exit('Нужен закрытый файл с ключом от 32 символов')
+if os.getenv('BYTE_KEYS'):
+    profile_key = Path(os.environ['BYTE_KEYS']).resolve()
+    if profile_key.is_relative_to(storage) or profile_key.parent == archive.parent or profile_key == key:
+        sys.exit('Разделите ключи, архив и хранилище')
 if key.is_relative_to(storage) or key.parent == archive.parent or archive.is_relative_to(storage):
     sys.exit('Разделите ключ, архив и хранилище')
 if archive.is_relative_to(Path.cwd()) or storage.is_relative_to(Path.cwd()):
@@ -72,7 +76,7 @@ with tempfile.TemporaryDirectory(dir=parent) as tmp:
                 size += p.stat().st_size + 2048
         space(parent, 3 * size)
         run('pg_dump', '-Fc', '--no-owner', '-f', dump, db)
-        config = {k: os.getenv(k) for k in ('BYTE_THEME', 'PORT', 'NODE_ENV', 'SECURE_COOKIE')}
+        config = {k: os.getenv(k) for k in ('ADMIN_PATH', 'BYTE_THEME', 'PORT', 'NODE_ENV', 'SECURE_COOKIE')}
         meta.write_text(json.dumps(dict(version=json.loads(Path('package.json').read_text())['version'],
                                         config=config, records=counts(), files=files, dump=digest(dump))))
         with tarfile.open(plain, 'w') as tar:
@@ -107,5 +111,8 @@ with tempfile.TemporaryDirectory(dir=parent) as tmp:
             run('pg_restore', '--no-owner', '--no-acl', '--single-transaction', '-d', db, dump)
             if counts() != info['records']:
                 sys.exit('Различия в таблицах')
+            sql('DELETE FROM sessions')
+            if 'invitations' in info['records']:
+                sql('BEGIN; DELETE FROM invitations; UPDATE accounts SET pending_secret=NULL,pending_until=NULL; COMMIT')
             folder.rename(storage)
         print(info['version'], info['config'], info['records'], len(actual), 'файлов проверено')

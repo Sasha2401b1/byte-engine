@@ -1,7 +1,8 @@
 import type { Card } from '../publishing/model.ts'
 type Templates = {
-  login: { csrf: string }
-  panel: { csrf: string }
+  maintenance: { message: string }
+  login: { csrf: string; registration: boolean }
+  panel: { csrf: string; publish: boolean }
   catalog: { cards: Card[]; original: string; legacy: boolean }
   comic: {
     id: string
@@ -19,7 +20,9 @@ import { z } from 'zod'
 export class Views {
   root: string
   title: string
-  constructor(theme: string) {
+  base: string
+  constructor(theme: string, base = '') {
+    this.base = base
     this.root = resolve('themes', theme)
     const manifest = z
       .object({ name: z.string(), version: z.literal(1) })
@@ -31,7 +34,7 @@ export class Views {
     const path = existsSync(override) ? override : resolve('src/publishing/views', name + '.ejs')
     return ejs.renderFile(
       path,
-      { ...data, theme: this.title },
+      { ...data, base: this.base, theme: this.title },
       { cache: process.env.NODE_ENV === 'production' },
     )
   }

@@ -1,3 +1,5 @@
+import { Statistics } from '../statistics/module.ts'
+import { Users } from '../users/module.ts'
 import { uploads } from './uploads.ts'
 import { Comics } from '../comics/module.ts'
 import Fastify from 'fastify'
@@ -25,7 +27,7 @@ export async function build(config = settings(), db = connect()) {
   app.addHook('onClose', async () => db.end())
   await mkdir(config.storage, { recursive: true, mode: 0o700 })
   const views = new Views(config.theme),
-    admin = new Views('admin')
+    admin = new Views('admin', config.base)
   const services = { views, admin, config, db }
   app.addHook('onRequest', async (req, res) => {
     res
@@ -64,12 +66,13 @@ export async function build(config = settings(), db = connect()) {
   })
   await app.register(cookie)
   await app.register(rate, { global: false })
-  await app.register(serve, { root: resolve(admin.root, 'public'), prefix: '/panel/' })
+  await new Auth().register(app, services)
+  await new Statistics().register(app, services)
+  await app.register(serve, { root: resolve(admin.root, 'public'), prefix: config.base + '/static/' })
   if (existsSync(resolve(views.root, 'public')))
     await app.register(serve, { root: resolve(views.root, 'public'), prefix: '/', decorateReply: false })
-  await new Auth().register(app, services)
   uploads(app, config.storage)
-  const modules: Module[] = [new Publishing(), new Comics()]
+  const modules: Module[] = [new Users(), new Publishing(), new Comics()]
   for (const mod of modules) await mod.register(app, services)
   return app
 }

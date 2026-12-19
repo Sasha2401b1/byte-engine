@@ -1,6 +1,6 @@
 {
   "name": "byte-engine",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -21,9 +21,12 @@
     "@fastify/cookie": "11.1.6",
     "@fastify/rate-limit": "11.3.0",
     "@fastify/static": "11.0.0",
+    "csv-parse": "7.0.3",
     "ejs": "3.1.10",
     "fastify": "5.12.10",
+    "otpauth": "9.6.0",
     "pg": "8.23.1",
+    "qrcode-generator": "2.0.4",
     "sharp": "0.35.6",
     "yauzl": "3.4.0",
     "zod": "4.6.7"

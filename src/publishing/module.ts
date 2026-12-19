@@ -20,27 +20,35 @@ export class Publishing implements Module {
       { parseAs: 'buffer', bodyLimit: PDF_LIMIT },
       (_, body, done) => done(null, body),
     )
-    app.post('/admin/pdf', { bodyLimit: PDF_LIMIT, config: { upload: 'application/pdf' } }, (req) => {
-      if (!Buffer.isBuffer(req.body)) throw new Problem(415, 'Выберите PDF')
-      return storage.pdf(req.body)
-    })
+    app.post(
+      config.base + '/pdf',
+      { bodyLimit: PDF_LIMIT, config: { upload: 'application/pdf' } },
+      (req) => {
+        if (!Buffer.isBuffer(req.body)) throw new Problem(415, 'Выберите PDF')
+        return storage.pdf(req.body)
+      },
+    )
     app.addContentTypeParser(
       'application/step',
       { parseAs: 'buffer', bodyLimit: PDF_LIMIT },
       (_, b, done) => done(null, b),
     )
-    app.post('/admin/step', { bodyLimit: PDF_LIMIT, config: { upload: 'application/step' } }, (req) => {
-      if (
-        !Buffer.isBuffer(req.body) ||
-        !req.body.toString('ascii', 0, 32).startsWith('ISO-10303-21;') ||
-        !req.body.subarray(-256).toString().trimEnd().endsWith('END-ISO-10303-21;')
-      )
-        throw new Problem(400, 'Ожидается STEP')
-      return storage.pdf(req.body, true)
-    })
-    app.get('/admin/materials', () => catalog.list(false))
-    app.post('/admin/materials', (req) => catalog.save(input.parse(req.body)))
-    app.put<{ Params: { id: string } }>('/admin/materials/:id', (req) =>
+    app.post(
+      config.base + '/step',
+      { bodyLimit: PDF_LIMIT, config: { upload: 'application/step' } },
+      (req) => {
+        if (
+          !Buffer.isBuffer(req.body) ||
+          !req.body.toString('ascii', 0, 32).startsWith('ISO-10303-21;') ||
+          !req.body.subarray(-256).toString().trimEnd().endsWith('END-ISO-10303-21;')
+        )
+          throw new Problem(400, 'Ожидается STEP')
+        return storage.pdf(req.body, true)
+      },
+    )
+    app.get(config.base + '/materials', () => catalog.list(false))
+    app.post(config.base + '/materials', (req) => catalog.save(input.parse(req.body)))
+    app.put<{ Params: { id: string } }>(config.base + '/materials/:id', (req) =>
       catalog.save(input.parse(req.body), idSchema.parse(req.params.id)),
     )
     const pdf = (reply: FastifyReply, fileId: string, name: string, download = false) => {
@@ -52,7 +60,7 @@ export class Publishing implements Module {
         )
       return reply.type('application/pdf').send(createReadStream(join(config.storage, fileId)))
     }
-    app.get<{ Params: { id: string } }>('/admin/pdf/:id', async (req, reply) => {
+    app.get<{ Params: { id: string } }>(config.base + '/pdf/:id', async (req, reply) => {
       const id = z.uuid().parse(req.params.id)
       if (!(await db.query("SELECT 1 FROM files WHERE id=$1 AND format='pdf'", [id])).rowCount)
         throw new Problem(404, 'Файл не найден')
@@ -74,7 +82,7 @@ export class Publishing implements Module {
         .type('application/octet-stream')
         .send(createReadStream(join(config.storage, f.file_id)))
     })
-    app.post<{ Params: { id: string } }>('/admin/previous/:id', async (req) => {
+    app.post<{ Params: { id: string } }>(config.base + '/previous/:id', async (req) => {
       const id = idSchema.parse(req.params.id)
       const { revision } = z.object({ revision: z.number().int().positive() }).parse(req.body)
       const snapshot = (

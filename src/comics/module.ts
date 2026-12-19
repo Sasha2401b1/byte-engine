@@ -17,7 +17,7 @@ export class Comics implements Module {
     )
     let busy = false
     app.post(
-      '/admin/comics',
+      config.base + '/comics',
       { bodyLimit: ZIP_LIMIT, config: { upload: 'application/zip' } },
       async (req) => {
         if (!Buffer.isBuffer(req.body)) throw new Problem(415, 'Выберите ZIP')
@@ -31,7 +31,7 @@ export class Comics implements Module {
       },
     )
     for (const preview of [true, false]) {
-      const prefix = preview ? '/admin/comics/' : '/comics-reader/'
+      const prefix = preview ? config.base + '/comics/' : '/comics-reader/'
       app.get<{ Params: { id: string } }>(prefix + ':id', async (req, reply) => {
         const id = preview ? z.uuid().parse(req.params.id) : idSchema.parse(req.params.id)
         const result = preview
@@ -46,7 +46,8 @@ export class Comics implements Module {
           [result.rows[0].file_id],
         )
         if (series.rowCount)
-          return reply.redirect((preview ? '/admin/preview/' : '/') + series.rows[0].path)
+          return reply.redirect((preview ? config.base + '/preview/' : '/') + series.rows[0].path)
+        if (!preview) req.metric = { kind: result.rows[0].kind === 'c' ? 'comic' : 'pdf', id }
         const pages = await db.query(
           'SELECT p.number,p.width,p.height,r.transcript FROM comic_pages p LEFT JOIN reading_pages r ON r.material_id=$2 AND r.number=p.number WHERE comic_id=$1 ORDER BY p.number',
           [result.rows[0].file_id, preview ? null : id],

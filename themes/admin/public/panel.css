@@ -378,3 +378,76 @@ textarea {
 #summary article {
   margin-bottom: 20px;
 }
+#sections {
+  flex-wrap: wrap;
+  gap: 0 18px;
+}
+#sections button {
+  text-align: left;
+  max-width: 100%;
+  padding: 10px 0;
+}
+#account {
+  overflow-wrap: anywhere;
+}
+#account .surface {
+  padding: clamp(14px, 3vw, 28px);
+  margin: 14px 0;
+}
+#account h2 {
+  font-size: 20px;
+  margin: 0 0 14px;
+}
+#account label,
+#signup label {
+  display: grid;
+  gap: 5px;
+  margin: 10px 0;
+  min-width: 0;
+}
+#account :is(input, textarea, select, button, img),
+#signup input {
+  max-width: 100%;
+}
+#account input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+}
+#account label:has([type='checkbox']) {
+  display: flex;
+  align-items: center;
+}
+#account article {
+  border-top: 1px solid var(--line);
+  padding: 16px 0;
+}
+#account summary,
+#signup summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 600;
+  padding: 12px 0;
+}
+#account pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#account .grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 0 18px;
+}
+#account table {
+  width: 100%;
+  text-align: left;
+  border-collapse: collapse;
+}
+#account td,
+#account th {
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--line);
+}
+#account progress {
+  width: 100%;
+  accent-color: var(--accent);
+}

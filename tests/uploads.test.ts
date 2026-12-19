@@ -10,12 +10,12 @@ import { setup, pdf } from './helpers.ts'
 test('Обрыв POST, отказ при нехватке места и повторная загрузка', async (t) => {
   const ctx = await setup(t)
   const headers = { ...(await ctx.login()), 'content-type': 'application/pdf' }
-  const url = (await ctx.listen()) + '/admin/pdf'
+  const url = (await ctx.listen()) + '/admin2401/pdf'
   const interrupted = request(url, { method: 'POST', headers: { ...headers, 'content-length': 100000 } })
   interrupted.on('error', () => {})
   interrupted.write('%PDF-')
   await delay(150)
-  const send = (status: number) => ctx.request('/admin/pdf', 'POST', pdf(), headers, status)
+  const send = (status: number) => ctx.request('/admin2401/pdf', 'POST', pdf(), headers, status)
   await send(429)
   interrupted.destroy()
   await once(interrupted, 'close').catch(() => {})

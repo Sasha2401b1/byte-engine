@@ -7,7 +7,7 @@ test('ZIP из двух страниц, проверка, черновик, чт
   const { login, request, db } = ctx
   const headers = await login()
   const upload = (data: Buffer, status = 200) =>
-    request('/admin/comics', 'POST', data, { ...headers, 'content-type': 'application/zip' }, status)
+    request('/admin2401/comics', 'POST', data, { ...headers, 'content-type': 'application/zip' }, status)
   for (const fault of ['missing', 'extra', 'invalid', 'duplicate'])
     await upload(await makeArchive(fault), 400)
   const zip = await makeArchive()
@@ -21,15 +21,15 @@ test('ZIP из двух страниц, проверка, черновик, чт
   assert.equal(file.pages, 2)
   assert.equal((await upload(zip)).json().fileId, file.fileId)
   assert.equal((await db.query('SELECT * FROM fragments')).rowCount, 24)
-  const preview = '/admin/comics/' + file.fileId
+  const preview = '/admin2401/comics/' + file.fileId
   await request(preview, 'GET', undefined, {}, 401)
   await request(preview + '/1/1.webp', 'GET', undefined, {}, 401)
   await request(preview, 'GET', undefined, headers)
   const draft = { ...fields, fileId: file.fileId, kind: 'c' }
-  const { id } = (await request('/admin/materials', 'POST', draft, headers)).json()
+  const { id } = (await request('/admin2401/materials', 'POST', draft, headers)).json()
   const reader = '/comics-reader/' + id
   await request(reader, 'GET', undefined, {}, 404)
-  const url = '/admin/materials/' + id
+  const url = '/admin2401/materials/' + id
   await request(url, 'PUT', { ...draft, status: 'published', revision: 1 }, headers)
   assert.equal(
     (await request('/collection/' + id + '.html', 'GET', undefined, {}, 302)).headers.location,
@@ -41,6 +41,10 @@ test('ZIP из двух страниц, проверка, черновик, чт
       const tile = await request(reader + '/' + p + '/' + n + '.webp')
       assert.equal(tile.rawPayload.toString('ascii', 8, 12), 'WEBP')
     }
+  const stats = (await request('/admin2401/statistics', 'GET', undefined, headers)).json()
+  assert.equal(stats.length, 1)
+  assert.equal(stats[0].kind_code, 'comic')
+  assert.equal(stats[0].hits, 1)
   await request(reader + '/1/13.webp', 'GET', undefined, {}, 400)
   await request(url, 'PUT', { ...draft, revision: 2 }, headers)
   await request(reader + '/2/1.webp', 'GET', undefined, {}, 404)

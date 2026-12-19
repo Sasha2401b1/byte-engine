@@ -3,9 +3,10 @@
 <header><div class="wrap bar"><%- include('brand') %><span>Редакция</span>
 <a href="/" target="_blank" rel="noopener">Каталог</a><button id="logout">Выйти</button></div></header>
 <main class="wrap">
-<nav><button id="materials" aria-pressed="true">Учебные материалы</button><button id="comics" aria-pressed="false">Комиксы</button></nav>
+<nav id="sections"><% if(publish){ %><button id="materials" aria-pressed="true">Учебные материалы</button><button id="comics" aria-pressed="false">Комиксы</button><% } %></nav>
 <p id="message" role="status"></p>
-<section id="library">
+<div id="account"></div>
+<% if(publish){ %><div id="publication"><section id="library">
 <div class="between"><h1 id="heading">Учебные материалы</h1><button class="primary" id="add">+ Добавить PDF</button></div>
 <div class="surface"><div class="finder"><input id="filter" type="search" aria-label="Поиск по названию" placeholder="Поиск по названию"><output id="count"></output></div><div id="filters" class="tools">
 <select id="statusFilter" aria-label="Статус"><option value="">Все активные</option><option value="published">Опубликовано</option><option value="draft">Черновики</option><option value="trash">Корзина</option></select></div>
@@ -34,4 +35,4 @@
 <dialog id="summary"><article></article><button type="button" id="dismiss">Закрыть</button></dialog>
 <div class="buttons"><button type="button" id="review">Предпросмотр карточки</button><button id="publish" class="primary" value="published">Опубликовать</button><button id="draft" value="draft">Сохранить черновик</button></div>
 </form><div class="tools"><button id="previous">Вернуть предыдущую версию в черновики</button><button id="trash">В корзину</button></div></section>
-</main></body></html>
+</div><% } %></main></body></html>
