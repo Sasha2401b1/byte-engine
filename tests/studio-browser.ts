@@ -70,6 +70,17 @@ test('Владелец начинает на телефоне и продолж�
     await phone.screenshot({ path: out + '/chat-' + width + '.png' })
     await phone.tap('[data-tab=page]')
   }
+  await phone.tap('[data-tab=chat]')
+  await phone.context().setOffline(true)
+  await phone.fill('#prompt', 'Не потерять черновик')
+  await phone.setViewportSize({ width: 360, height: 480 })
+  await phone.waitForTimeout(300)
+  const input = await phone.locator('#prompt').boundingBox()
+  assert.ok(input && input.y >= 0 && input.y + input.height <= 480)
+  await phone.context().setOffline(false)
+  await phone.tap('[data-tab=page]')
+  await phone.tap('[data-tab=chat]')
+  assert.equal(await phone.inputValue('#prompt'), 'Не потерять черновик')
   await phone.close()
   const laptop = await device(1366)
   await laptop.waitForSelector('#messages article')
@@ -86,4 +97,54 @@ test('Владелец начинает на телефоне и продолж�
   await laptop.screenshot({ path: out + '/studio-1366.png' })
   await laptop.click('#undo')
   assert.deepEqual(errors, [])
+})
+
+test('Настройки OpenAI на смартфоне без платного запроса', async (t) => {
+  const before = process.env.OPENAI_API_KEY
+  process.env.OPENAI_API_KEY = crypto.randomUUID()
+  t.after(() => {
+    if (before === undefined) delete process.env.OPENAI_API_KEY
+    else process.env.OPENAI_API_KEY = before
+  })
+  const http = t.mock.method(globalThis, 'fetch', async (url: string) => {
+    assert.equal(url, 'https://api.openai.com/v1/models')
+    return Response.json({ data: [{ id: 'gpt-test' }, { id: 'gpt-image-test' }] })
+  })
+  const ctx = await setup(t, true),
+    base = await ctx.listen()
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM ?? '/usr/bin/chromium' })
+  t.after(() => browser.close())
+  const page = await browser.newPage({
+    locale: 'ru-RU',
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 360, height: 900 },
+  })
+  page.setDefaultTimeout(5000)
+  page.on('pageerror', (e) => console.log(e.message))
+  await page.goto(base + '/admin2401')
+  await page.fill('[name=login]', ctx.owner.login)
+  await page.fill('[name=password]', ctx.owner.password)
+  await page.click('#login button')
+  await page.click('a[href$="/openai"]')
+  await page.tap('#check')
+  await page.waitForSelector('#connection:text("Подключение работает")')
+  await page.check('[name=enabled]')
+  await page.selectOption('[name=chatModel]', 'gpt-test')
+  await page.selectOption('[name=imageModel]', 'gpt-image-test')
+  await page.selectOption('[name=quality]', 'high')
+  await page.selectOption('[name=size]', '1024x1024')
+  await page.locator('#limits input').first().fill('0.2')
+  await page.tap('button[type=submit]')
+  await page.waitForSelector('#saved:text("Сохранено")')
+  await page.reload()
+  await page.waitForSelector('#key:text("Генерация разрешена")')
+  assert.equal(await page.inputValue('[name=quality]'), 'high')
+  assert.equal(await page.inputValue('[name=size]'), '1024x1024')
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await page.screenshot({ path: 'docs/screenshots/0.4/openai-360.png', fullPage: true })
+  page.on('dialog', (d) => d.accept())
+  await page.tap('#disable')
+  await page.waitForSelector('#key:text("Генерация выключена")')
+  assert.equal(http.mock.calls.length, 1)
 })

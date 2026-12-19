@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="csrf" content="<%= csrf %>"><meta name="base" content="<%= base %>">
+<title>OpenAI · Настройки редакции</title>
+<link rel="stylesheet" href="<%= base %>/static/studio.css">
+<link rel="stylesheet" href="<%= base %>/static/openai.css">
+<script type="module" src="<%= base %>/static/openai.js"></script></head>
+<body>
+<header><a href="<%= base %>">← Редакция</a><strong>BYTE <span>Настройки</span></strong><a href="<%= base %>/studio">К студии</a></header>
+<main><div><small>Настройки → Искусственный интеллект</small><h1>OpenAI</h1></div>
+<section><h2>Подключение</h2><p id="key">Проверяю настройки сервера…</p>
+<div class="row"><button id="check" disabled>Проверить подключение</button><button id="disable" disabled>Отключить интеграцию</button></div>
+<p id="connection" role="status">Проверка запрашивает только список моделей. Генерация не запускается.</p>
+<details><summary>Как установить или заменить ключ</summary>
+<ol><li>Создайте отдельный ключ проекта OpenAI с нужными правами и ограничьте расходы у провайдера.</li>
+<li>В хранилище секретов сервера задайте OPENAI_API_KEY для процесса BYTE ENGINE. Не вставляйте ключ в панель, файлы проекта, переписку или команды терминала.</li>
+<li>Перезапустите процесс. Обновите эту страницу и нажмите «Проверить подключение». Выберите модели, задайте лимиты, включите интеграцию и сохраните.</li>
+<li>Для замены отключите интеграцию, замените значение в хранилище, перезапустите и проверьте подключение. После проверки отзовите прежний ключ у провайдера. При утечке отзовите его немедленно.</li></ol></details>
+</section>
+<form hidden id="options"><section><h2>Модели и изображения</h2>
+<label class="row"><input type="checkbox" name="enabled"> Разрешить запросы чата и изображений</label>
+<div class="pair"><label>Чат<select name="chatModel"></select></label><label>Изображения<select name="imageModel"></select></label>
+<label>Качество<select name="quality"><option value="low">Низкое</option><option value="medium">Среднее</option><option value="high">Высокое</option></select></label>
+<label>Разрешение<select name="size"><option>1536x1024</option><option>1024x1024</option><option>1024x1536</option></select></label></div>
+<small>Выбор действует по умолчанию. Существующий диалог может использовать другую модель.</small>
+</section>
+<section><h2>Ограничения расходов</h2><p>Все суммы в USD. Нулевой лимит блокирует запуск. Резерв не гарантирует сумму списания у провайдера.</p>
+<div id="limits" class="pair"></div><div id="rates"></div></section>
+<div class="row"><button class="primary" type="submit">Сохранить настройки</button><output id="saved" role="status"></output></div></form>
+<section><h2>Расходы по месяцам</h2><small>Расчёт по введённым тарифам и известному usage. Фактический баланс доступен у провайдера.</small><div id="stats"></div></section>
+</main></body></html>

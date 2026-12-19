@@ -22,6 +22,10 @@ export const request = z.object({
   size: z.enum(['1024x1024', '1536x1024', '1024x1536']).default('1536x1024'),
   reserve: z.number().min(0).max(10000).default(0),
   signature: z.string().length(64).optional(),
+  folder: z
+    .string()
+    .regex(/^[\w-]{5,200}$/)
+    .optional(),
   manifest: z
     .string()
     .regex(/^[\w-]+$/)
@@ -99,6 +103,7 @@ export class Queue {
       if (!process.env.OPENAI_API_KEY) throw new Problem(503, 'На сервере не задан OPENAI_API_KEY')
       const pref = (await tx.query('SELECT prefs FROM studio_preferences WHERE owner_id=$1', [owner]))
         .rows[0]?.prefs
+      if (pref?.enabled !== true) throw new Problem(409, 'Интеграция OpenAI выключена')
       const totals = (
         await tx.query(
           "SELECT coalesce(sum(reserved) FILTER(WHERE project=$2),0) issue,coalesce(sum(reserved) FILTER(WHERE created>=date_trunc('month',now())),0) AS month FROM studio_jobs WHERE owner_id=$1 AND status NOT IN ('cancelled','failed')",
@@ -121,6 +126,25 @@ export class Queue {
       [t.id, owner, t.project, t.rev, t.kind, t, paid ? t.reserve : 0],
     )
     return { id: t.id }
+  }
+  async autoSync(owner: number, id: string, rev: number) {
+    const row = (
+      await this.db.query(
+        'SELECT sync_folder FROM studio_projects WHERE id=$1 AND owner_id=$2 AND sync AND rev=$3',
+        [id, owner, rev],
+      )
+    ).rows[0]
+    if (row?.sync_folder)
+      await this.enqueue(
+        owner,
+        request.parse({
+          id: crypto.randomUUID(),
+          project: id,
+          rev,
+          kind: 'sync',
+          folder: row.sync_folder,
+        }),
+      )
   }
   async tick() {
     if (this.running || this.stopped) return
@@ -153,6 +177,7 @@ export class Queue {
           "UPDATE studio_jobs SET status='done',result=$2,updated=now() WHERE id=$1 AND status='running'",
           [job.id, result],
         )
+        if (job.kind === 'build') await this.autoSync(job.owner_id, job.project, job.rev).catch(() => {})
       } catch (e) {
         const unknown = ['image', 'chat'].includes(job.kind) && !(e instanceof Problem)
         await this.db.query(

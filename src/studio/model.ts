@@ -56,6 +56,8 @@ const fact = z.object({
   active: z.boolean(),
   secret: z.boolean(),
   source: z.string().max(250),
+  author: z.literal('Owner').default('Owner'),
+  version: z.int().positive().default(1),
   at: z.iso.datetime(),
   refs: z.array(key).default([]),
 })

@@ -4,6 +4,7 @@ type Templates = {
   login: { csrf: string; registration: boolean }
   panel: { csrf: string; publish: boolean; owner: boolean }
   studio: { csrf: string }
+  openai: { csrf: string }
   catalog: { cards: Card[]; original: string; legacy: boolean }
   comic: {
     id: string

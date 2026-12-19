@@ -56,7 +56,7 @@ export class Auth implements Module {
       if (!login) {
         req.sessionDigest = digest(current(req))
         req.actor = await actor(db, req.sessionDigest)
-        if (path === '/studio') req.studioCsrf = csrf(req)
+        if (path === '/studio' || path === '/studio/openai') req.studioCsrf = csrf(req)
         if (!req.actor) {
           if (!path) return reply.redirect(base + '/login')
           throw new Problem(401, 'Войдите в панель заново')
@@ -143,15 +143,13 @@ export class Auth implements Module {
       return { ok: true }
     })
     app.get(base, async (req, reply) =>
-      reply
-        .type('text/html')
-        .send(
-          await admin.render('panel', {
-            csrf: csrf(req),
-            publish: allowed(req.actor, 'publish'),
-            owner: owner(req.actor),
-          }),
-        ),
+      reply.type('text/html').send(
+        await admin.render('panel', {
+          csrf: csrf(req),
+          publish: allowed(req.actor, 'publish'),
+          owner: owner(req.actor),
+        }),
+      ),
     )
   }
 }

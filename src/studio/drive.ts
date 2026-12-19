@@ -289,7 +289,8 @@ export function driveRoutes(
 ) {
   const db = q.db
   const execute: Handler = async (s, _, t, signal) => {
-    const { drive, folder } = await client(db, s.owner, signal)
+    const { drive } = await client(db, s.owner, signal)
+    const folder = t.folder
     if (!folder) throw error()
     return t.kind === 'restore'
       ? restore(s, drive, folder, fileId.parse(t.manifest))
@@ -370,6 +371,7 @@ export function driveRoutes(
       })
       .parse(req.body)
     if (a.list) return drive.list()
+    if (!folder && !a.create && !a.select) throw error()
     if (a.image) {
       await drive.folder(folder)
       return { sha: await store(who).image(await drive.read(a.image, folder, 12 * 1024 ** 2)) }

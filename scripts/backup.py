@@ -119,7 +119,7 @@ with tempfile.TemporaryDirectory(dir=parent) as tmp:
                     UPDATE studio_jobs SET status=CASE WHEN status='running' THEN 'unknown' ELSE 'cancelled' END
                     WHERE status IN ('queued','running');
                     UPDATE studio_projects SET sync=false;
-                    UPDATE studio_preferences SET drive_token=NULL,folder=NULL,oauth_state=NULL,expires=NULL;
+                    UPDATE studio_preferences SET prefs=prefs - 'enabled',drive_token=NULL,folder=NULL,oauth_state=NULL,expires=NULL;
                     COMMIT""")
             folder.rename(storage)
         print(info['version'], info['config'], info['records'], len(actual), 'файлов проверено')

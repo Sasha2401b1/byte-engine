@@ -7,7 +7,18 @@ import type { Task, Handler } from './queue.ts'
 import { composite } from './render.ts'
 
 const cost = z.number().min(0).max(100000).default(0)
+const tariff = z.object({
+  key: z.string().min(1).max(150),
+  input: cost,
+  output: cost,
+  picture: cost,
+  fixed: cost,
+})
 export const prefs = z.object({
+  enabled: z.boolean().default(false),
+  quality: z.enum(['low', 'medium', 'high']).default('medium'),
+  size: z.enum(['1024x1024', '1536x1024', '1024x1536']).default('1536x1024'),
+  tariffs: z.array(tariff).max(100).default([]),
   name: z.string().max(80).default('Чебурашица'),
   instructions: z.string().max(2000).default('Обращайся ко мне Саша. Пиши по-русски от женского лица.'),
   style: z.string().max(2000).default(''),
@@ -124,7 +135,33 @@ export function context(p: Project, t: Task, settings: unknown) {
     },
     references: refs.map((r) => ({ name: r!.name, version: r!.version })),
   }
-  return { ...result, signature: digest(JSON.stringify(result)) }
+  const key = t.kind === 'image' ? [t.model, t.quality, t.size].join('/') : t.model
+  const rate = options.tariffs.find((r) => r.key === key)
+  const estimate = rate
+    ? calculate(rate, result.images.length, {
+        input_tokens: Math.ceil((instructions.length + prompt.length) / 3),
+        output_tokens: t.kind === 'chat' ? 3000 : 0,
+      })
+    : null
+  return { ...result, rate, estimate, signature: digest(JSON.stringify({ ...result, rate, key })) }
+}
+function calculate(rate: z.infer<typeof tariff> | undefined, images: number, raw: unknown) {
+  if (!rate) return null
+  const usage = z
+    .object({
+      input_tokens: z.number(),
+      output_tokens: z.number(),
+      input_tokens_details: z.object({ text_tokens: z.number().optional() }).optional(),
+    })
+    .safeParse(raw)
+  if (!usage.success) return null
+  const u = usage.data
+  const input = u.input_tokens_details?.text_tokens ?? u.input_tokens
+  return +(
+    rate.fixed +
+    rate.picture * images +
+    (input * rate.input + u.output_tokens * rate.output) / 1000000
+  ).toFixed(6)
 }
 export async function preview(s: Storage, p: Project, t: Task) {
   return context(
@@ -173,8 +210,15 @@ export const generate: Handler = async (s, p, t, signal) => {
   const c = await preview(s, p, t)
   if (!t.signature || c.signature !== t.signature || !t.model)
     throw new Problem(409, 'Просмотрите запрос заново')
+  if (c.estimate !== null && c.estimate > t.reserve) throw new Problem(409, 'Оценка превышает резерв')
   const images: Buffer[] = []
   for (const id of c.images) images.push(await s.get(id))
+  async function checkEnabled() {
+    signal.throwIfAborted()
+    const row = (await s.db.query('SELECT prefs FROM studio_preferences WHERE owner_id=$1', [s.owner]))
+      .rows[0]
+    if (row?.prefs.enabled !== true) throw new Problem(409, 'Интеграция OpenAI выключена')
+  }
   if (t.kind === 'chat') {
     const content = [
       { type: 'input_text', text: c.prompt },
@@ -183,6 +227,7 @@ export const generate: Handler = async (s, p, t, signal) => {
         image_url: 'data:image/png;base64,' + b.toString('base64'),
       })),
     ]
+    await checkEnabled()
     const r = await call('responses', signal, {
       model: t.model,
       instructions: c.instructions,
@@ -191,7 +236,13 @@ export const generate: Handler = async (s, p, t, signal) => {
       store: false,
       max_output_tokens: 3000,
     })
-    return { ...(await stream(s, t, r)), sources: c.images, references: c.references }
+    const result = await stream(s, t, r)
+    return {
+      ...result,
+      calculated: calculate(c.rate, c.images.length, result.usage),
+      sources: c.images,
+      references: c.references,
+    }
   }
   const body = {
     model: t.model,
@@ -221,6 +272,7 @@ export const generate: Handler = async (s, p, t, signal) => {
       .toBuffer()
     form.set('mask', new Blob([new Uint8Array(mask)], { type: 'image/png' }), 'mask.png')
   }
+  await checkEnabled()
   const response = await call(
     images.length ? 'images/edits' : 'images/generations',
     signal,
@@ -233,6 +285,7 @@ export const generate: Handler = async (s, p, t, signal) => {
     image: await s.image(image),
     model: result.model ?? t.model,
     usage: result.usage,
+    calculated: calculate(c.rate, c.images.length, result.usage),
     sources: c.images,
     references: c.references,
   }

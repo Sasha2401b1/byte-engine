@@ -166,6 +166,7 @@ function remember() {
   return api('prefs', prefs)
 }
 async function load(id) {
+  await maskSave
   if (dirty) await flush()
   record = await api('project/' + id)
   p = record.body
@@ -186,7 +187,7 @@ async function load(id) {
   attached = []
   $('projects').value = id
   $('state').textContent = 'Сохранено · ' + record.rev
-  $('prompt').value = sessionStorage.getItem('draft' + dialog.id) || ''
+  $('prompt').value = sessionStorage.getItem('draft' + record.id + ':' + dialog.id) || ''
   draw()
   await remember()
   await poll()
@@ -205,7 +206,7 @@ async function list() {
   $('projects').replaceChildren(...config.projects.map((x) => new Option(x.name + ' · v' + x.rev, x.id)))
   $('apiNote').textContent = config.ai
     ? 'Перед отправкой проверьте контекст и резерв.'
-    : 'Без ключа OpenAI доступны ручная работа и запись сообщений.'
+    : 'OpenAI выключен или нет ключа. Доступны ручная работа и запись сообщений.'
   $('driveNote').textContent = config.folder
     ? 'Закрытая папка подключена'
     : config.drive
@@ -239,6 +240,7 @@ async function flush() {
   try {
     const r = await writing
     record.rev = r.rev
+    if (r.syncError) note('Сохранено на сервере. Повторите копирование на Диск.')
     dirty -= n
     $('state').textContent = 'Сохранено · ' + r.rev
     $('projects').selectedOptions[0].textContent = p.name + ' · v' + r.rev
@@ -273,7 +275,14 @@ window.onbeforeunload = (e) => {
     e.returnValue = ''
   }
 }
-window.ononline = () => flush()
+window.ononline = () => {
+  if (dirty) flush().catch(fail)
+  else if (record && !conflict) $('state').textContent = 'Сохранено · ' + record.rev
+}
+window.visualViewport?.addEventListener('resize', () => {
+  if (narrow.matches && document.activeElement === $('prompt'))
+    $('prompt').scrollIntoView({ block: 'center' })
+})
 window.onoffline = () => {
   $('state').textContent = 'Нет связи'
 }
@@ -363,6 +372,9 @@ on('undo', () => {
 on('prev', () => go(idx - 1))
 on('next', () => go(idx + 1))
 on('approve', async () => {
+  const page = current()
+  await maskSave
+  if (page !== current()) return
   snapshot()
   current().approved = !current().approved
   change()
@@ -680,8 +692,8 @@ on('continue', () => {
     subject: p.subject,
     grade: p.grade,
     number: p.number + 1,
-    previous: p.confirmed ? p.previous : '',
-    confirmed: p.confirmed,
+    previous: p.confirmed && p.facts.every((f) => f.active && !f.secret) ? p.previous : '',
+    confirmed: p.confirmed && p.facts.every((f) => f.active && !f.secret),
     facts: clone(p.facts.filter((f) => f.active && ['story', 'series'].includes(f.scope))),
     refs: clone(p.refs.filter((r) => r.approved && selected.has(r.id))),
   })
@@ -880,6 +892,8 @@ function fact(text = '', source = 'Вручную', old) {
       if (!f.text.trim()) throw Error('Нет текста')
       snapshot()
       f.at = new Date().toISOString()
+      f.version = (old?.version ?? 0) + 1
+      f.author = 'Owner'
       f.page = f.scope === 'page' ? current().id : undefined
       if (old) p.facts[p.facts.indexOf(old)] = f
       else p.facts.push(f)
@@ -897,6 +911,7 @@ function memory() {
         const a = el('article', f.text)
         a.append(
           el('p', (f.secret ? 'Только для автора · ' : '') + 'С выпуска ' + f.from + ' · ' + f.source),
+          el('small', 'Владелец · v' + (f.version || 1) + ' · ' + new Date(f.at).toLocaleString('ru')),
           btn('Править', () => fact('', f.source, f)),
           btn(f.active ? 'Отключить' : 'Включить', () => {
             snapshot()
@@ -915,7 +930,7 @@ function chooseChat(c) {
   dialog = c
   close()
   chat()
-  $('prompt').value = sessionStorage.getItem('draft' + c.id) || ''
+  $('prompt').value = sessionStorage.getItem('draft' + record.id + ':' + c.id) || ''
   remember()
 }
 function addChat(scope) {
@@ -1122,10 +1137,13 @@ $('prompt').onpaste = (e) => {
     attach(e.clipboardData.files[0]).catch(fail)
   }
 }
-$('prompt').oninput = () => sessionStorage.setItem('draft' + dialog.id, $('prompt').value)
+$('prompt').oninput = () =>
+  sessionStorage.setItem('draft' + record.id + ':' + dialog.id, $('prompt').value)
 function task(kind) {
   return {
     kind,
+    quality: prefs.quality || 'medium',
+    size: prefs.size || '1536x1024',
     id: uid(),
     project: record.id,
     rev: record.rev,
@@ -1133,6 +1151,7 @@ function task(kind) {
     dialog: dialog.id,
     model: $('model').value || undefined,
     references: [...selected],
+    folder: ['sync', 'restore'].includes(kind) ? config.folder : undefined,
   }
 }
 async function propose(kind, prompt, omit = [], previous) {
@@ -1173,25 +1192,54 @@ async function propose(kind, prompt, omit = [], previous) {
       .slice(-12)
       .map((m) => btn(m.text.slice(0, 70), () => propose(kind, prompt, [...omit, m.id], t))),
   )
+  for (const f of p.facts.filter(
+    (f) =>
+      f.active &&
+      !f.secret &&
+      f.from <= p.number &&
+      !omit.includes(f.id) &&
+      (!f.page || f.page === t.page) &&
+      f.refs.some((id) => t.references.includes(id)),
+  )) {
+    const row = el('article', 'Проверьте согласованность с фактом · ' + f.text)
+    row.append(
+      btn('Разовое исключение', () => propose(kind, prompt, [...omit, f.id], t)),
+      btn('Изменить факт', () => fact('', f.source, f)),
+    )
+    remove.open = true
+    remove.append(row)
+  }
   const controls = el('div')
   if (kind === 'image') {
     controls.append(
       select(
         ['low', 'medium', 'high'].map((n) => [n, n]),
         t.quality || 'medium',
-        (v) => (t.quality = v),
+        (v) => {
+          t.quality = v
+          propose(kind, prompt, omit, t)
+        },
       ),
       select(
         ['1024x1024', '1536x1024', '1024x1536'].map((n) => [n, n]),
         t.size || '1536x1024',
-        (v) => (t.size = v),
+        (v) => {
+          t.size = v
+          propose(kind, prompt, omit, t)
+        },
       ),
     )
     if (current().mask) controls.append(el('p', 'Выделенная область'), img(current().mask))
   }
   t.reserve = t.reserve || prefs.run || 0
   controls.append(
-    field('Оценка и резерв за запрос, USD', t.reserve, (v) => (t.reserve = v), 'number'),
+    el(
+      'p',
+      c.estimate === null
+        ? 'Тариф не задан. Оцените запрос вручную.'
+        : 'Оценка по тарифу $' + c.estimate,
+    ),
+    field('Резерв за запрос, USD', t.reserve, (v) => (t.reserve = v), 'number'),
     el('small', 'Задаётся вручную по тарифу выбранной модели. Не является балансом.'),
   )
   if (config.ai && t.model)
@@ -1209,7 +1257,7 @@ async function propose(kind, prompt, omit = [], previous) {
     )
   else
     controls.append(
-      el('p', 'Нужны ключ OpenAI и выбранная модель. Сообщение сохранено локально в проекте.'),
+      el('p', 'Включите OpenAI в настройках и выберите модель. Сообщение сохранено локально в проекте.'),
     )
   modal(
     'Что увидит модель',
@@ -1231,6 +1279,15 @@ on('send', async () => {
         throw Error('Выберите один из одноимённых эталонов')
     } else selected.add(r.id)
   }
+  const scene = (current().script + ' ' + text).toLowerCase()
+  for (const r of p.refs.filter(
+    (r) => r.approved && !selected.has(r.id) && scene.includes(r.name.toLowerCase()),
+  )) {
+    const matches = p.refs.filter((x) => x.approved && x.name.toLowerCase() === r.name.toLowerCase())
+    if (matches.some((x) => selected.has(x.id))) continue
+    if (matches.length > 1) throw Error('Уточните эталон «' + r.name + '» на вкладке «Эталоны»')
+    if (confirm('Прикрепить участника сцены «' + r.name + '» v' + r.version + '?')) selected.add(r.id)
+  }
   const number = text.match(/страниц[аеу]\s*(\d+)/iu)?.[1]
   if (number && +number !== idx + 1) {
     go(+number - 1)
@@ -1241,7 +1298,7 @@ on('send', async () => {
   dialog.messages.push({ role: 'user', text, images: attached, id: uid() })
   attached = []
   $('prompt').value = ''
-  sessionStorage.removeItem('draft' + dialog.id)
+  sessionStorage.removeItem('draft' + record.id + ':' + dialog.id)
   change()
   chat()
   chosen()
@@ -1302,6 +1359,16 @@ function drawJobs() {
           states[j.status],
       )
       a.append(el('p', new Date(j.updated).toLocaleString('ru') + ' ' + (j.error || '')))
+      if (j.result?.calculated != null)
+        a.append(
+          el(
+            'p',
+            'Страница ' +
+              (p.pages.findIndex((page) => page.id === j.page) + 1) +
+              ' · по usage $' +
+              j.result.calculated,
+          ),
+        )
       if (+j.reserved)
         a.append(el('small', 'Резерв $' + j.reserved + ' · ' + JSON.stringify(j.result?.usage || {})))
       if (['queued', 'running'].includes(j.status)) {
@@ -1415,13 +1482,7 @@ on('settings', async () => {
     name: 'Имя помощницы',
     instructions: 'Инструкции владельца',
     style: 'Правила стиля',
-    chatModel: 'Модель диалога',
-    imageModel: 'Модель рисунка',
-    run: 'На операцию, USD',
-    issue: 'На выпуск, USD',
-    month: 'На месяц, USD',
   })) {
-    const limit = ['run', 'issue', 'month'].includes(k)
     fields.append(
       field(
         name,
@@ -1432,10 +1493,12 @@ on('settings', async () => {
           }[k] ||
             ''),
         (v) => (data[k] = v),
-        limit ? 'number' : ['instructions', 'style'].includes(k) ? 'area' : 'text',
+        ['instructions', 'style'].includes(k) ? 'area' : 'text',
       ),
     )
   }
+  const integration = el('a', 'Искусственный интеллект → OpenAI')
+  integration.href = root + '/openai'
   const width = field(
     'Ширина чата',
     350,
@@ -1446,7 +1509,15 @@ on('settings', async () => {
   modal(
     'Настройки студии',
     el('p', 'Резервы · выпуск $' + expenses.issue + ' · месяц $' + expenses.month),
+    el(
+      'p',
+      'Расчёт по известному usage · выпуск $' +
+        (expenses.billed_issue ?? '—') +
+        ' · месяц $' +
+        (expenses.billed_month ?? '—'),
+    ),
     fields,
+    integration,
     btn('Обновить модели', async () => {
       config.models = await api('models')
       modelList()
@@ -1586,8 +1657,8 @@ on('batch', async () => {
     end = p.pages.length,
     mode = 'missing',
     reserve = prefs.run,
-    quality = 'medium',
-    size = '1536x1024'
+    quality = prefs.quality || 'medium',
+    size = prefs.size || '1536x1024'
   modal(
     'Рисунки по сценарию',
     el('p', prefs.imageModel + ' · выбрано эталонов ' + selected.size),
@@ -1647,10 +1718,12 @@ on('batch', async () => {
           size,
         }
         const c = await api('context', t)
+        if (c.estimate !== null && c.estimate > reserve)
+          return modal('Оценка выше резерва для страницы ' + (i + 1))
         tasks.push({ ...t, signature: c.signature })
         const d = el('details')
         d.append(
-          el('summary', 'Страница ' + (i + 1)),
+          el('summary', 'Страница ' + (i + 1) + ' · оценка $' + (c.estimate ?? '—')),
           el('pre', c.instructions + '\n' + c.prompt),
           ...c.images.map(img),
           ...(c.mask ? [img(c.mask)] : []),

@@ -1,5 +1,4 @@
 import { driveRoutes } from './drive.ts'
-import { randomUUID } from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
 import type { Module, Services } from '../core/module.ts'
 import { owner } from '../auth/access.ts'
@@ -11,7 +10,8 @@ import { z } from 'zod'
 import { Catalog } from '../publishing/repository.ts'
 import { Files } from '../publishing/files.ts'
 import { input } from '../publishing/model.ts'
-import { generate, models, preview, prefs } from './provider.ts'
+import { openaiRoutes } from './openai.ts'
+import { generate, preview, prefs } from './provider.ts'
 const rev = z.int().positive()
 export class Studio implements Module {
   async register(app: FastifyInstance, { db, config, admin }: Services) {
@@ -31,14 +31,16 @@ export class Studio implements Module {
     )
     driveRoutes(app, prefix, queue, store)
     queue.handlers.chat = queue.handlers.image = generate
-    app.get(prefix + '/models', () => models())
+    openaiRoutes(app, prefix, queue, async (csrf) => admin.render('openai', { csrf }))
     app.post(prefix + '/prefs', async (req) => {
-      const settings = prefs.parse(req.body)
-      await db.query(
-        'INSERT INTO studio_preferences(owner_id,prefs) VALUES($1,$2) ON CONFLICT(owner_id) DO UPDATE SET prefs=excluded.prefs',
+      const settings = prefs
+        .pick({ name: true, instructions: true, style: true, project: true, page: true, dialog: true })
+        .parse(req.body)
+      const result = await db.query(
+        'INSERT INTO studio_preferences(owner_id,prefs) VALUES($1,$2) ON CONFLICT(owner_id) DO UPDATE SET prefs=studio_preferences.prefs || excluded.prefs RETURNING prefs',
         [req.actor!.id, settings],
       )
-      return settings
+      return prefs.parse(result.rows[0].prefs)
     })
     app.post(prefix + '/context', async (req) => {
       const t = request.parse(req.body)
@@ -57,7 +59,7 @@ export class Studio implements Module {
       async (req) =>
         (
           await db.query(
-            "SELECT coalesce(sum(reserved) FILTER(WHERE project=$2),0) issue,coalesce(sum(reserved) FILTER(WHERE created>=date_trunc('month',now())),0) AS month FROM studio_jobs WHERE owner_id=$1 AND status NOT IN ('failed','cancelled')",
+            "SELECT sum((result->>'calculated')::numeric) FILTER(WHERE project=$2) AS billed_issue,sum((result->>'calculated')::numeric) FILTER(WHERE created>=date_trunc('month',now())) AS billed_month,coalesce(sum(reserved) FILTER(WHERE project=$2),0) issue,coalesce(sum(reserved) FILTER(WHERE created>=date_trunc('month',now())),0) AS month FROM studio_jobs WHERE owner_id=$1 AND status NOT IN ('failed','cancelled')",
             [req.actor!.id, id(req.params)],
           )
         ).rows[0],
@@ -82,7 +84,7 @@ export class Studio implements Module {
         subjects,
         prefs: prefs?.prefs ?? {},
         folder: prefs?.folder,
-        ai: !!process.env.OPENAI_API_KEY,
+        ai: !!process.env.OPENAI_API_KEY && prefs?.prefs.enabled === true,
         drive: !!process.env.GOOGLE_CLIENT_ID,
       }
     })
@@ -137,24 +139,19 @@ export class Studio implements Module {
             body,
           ])
       if (!result.rowCount) throw new Problem(409, 'Конфликт версий')
-      if (
-        id &&
-        body.scope !== 'general' &&
-        (await db.query('SELECT 1 FROM studio_projects WHERE id=$1 AND sync', [id])).rowCount
-      )
-        await queue.enqueue(
-          who,
-          request.parse({ id: randomUUID(), project: id, rev: result.rows[0].rev, kind: 'sync' }),
-        )
+      if (id && body.scope !== 'general')
+        await queue.autoSync(who, id, result.rows[0].rev).catch(() => {
+          result.rows[0].syncError = true
+        })
       return result.rows[0]
     })
     app.post(prefix + '/sync/:id', async (req) => {
       const sync = z.boolean().parse(req.body)
-      await db.query('UPDATE studio_projects SET sync=$3 WHERE id=$1 AND owner_id=$2', [
-        id(req.params),
-        req.actor!.id,
-        sync,
-      ])
+      const changed = await db.query(
+        `UPDATE studio_projects SET sync=$3,sync_folder=CASE WHEN $3 THEN (SELECT folder FROM studio_preferences WHERE owner_id=$2) END WHERE id=$1 AND owner_id=$2 AND (NOT $3 OR (body->>'scope'<>'general' AND EXISTS(SELECT FROM studio_preferences WHERE owner_id=$2 AND folder IS NOT NULL)))`,
+        [id(req.params), req.actor!.id, sync],
+      )
+      if (!changed.rowCount) throw new Problem(409, 'Выберите выпуск и закрытую папку')
       return { sync }
     })
     app.addContentTypeParser(
@@ -183,7 +180,16 @@ export class Studio implements Module {
     app.post(prefix + '/batch', async (req) =>
       queue.batch(req.actor!.id, z.array(request).min(1).max(64).parse(req.body)),
     )
-    app.post(prefix + '/jobs', async (req) => queue.enqueue(req.actor!.id, request.parse(req.body)))
+    app.post(prefix + '/jobs', async (req) => {
+      const t = request.parse(req.body)
+      if (t.kind === 'sync' || t.kind === 'restore') {
+        const folder = (
+          await db.query('SELECT folder FROM studio_preferences WHERE owner_id=$1', [req.actor!.id])
+        ).rows[0]?.folder
+        if (!folder || folder !== t.folder) throw new Problem(409, 'Проверьте выбранную папку')
+      }
+      return queue.enqueue(req.actor!.id, t)
+    })
     app.get(
       prefix + '/jobs/:id',
       async (req) =>
