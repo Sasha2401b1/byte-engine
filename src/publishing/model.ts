@@ -2,8 +2,8 @@ import { z } from 'zod'
 export const idSchema = z.string().regex(/^[a-zA-Z0-9_-]{1,120}$/)
 const section = z.string().trim().max(12)
 const extraLesson = z.object({
-  subject: z.enum(['it', 'tech', 'project']),
-  grade: z.coerce.number().int().min(5).max(11),
+  subject: z.string().regex(/^[a-z][a-z0-9_-]{0,39}$/),
+  grade: z.coerce.number().int().min(1).max(11),
   lesson: z.number().int().min(1).max(9999).nullable(),
   date: z.iso.date().nullable(),
   section,
@@ -12,8 +12,8 @@ export const input = z
   .object({
     title: z.string().trim().min(1).max(200),
     description: z.string().trim().max(1000),
-    subject: z.enum(['it', 'tech', 'project']),
-    grade: z.coerce.number().int().min(5).max(11),
+    subject: z.string().regex(/^[a-z][a-z0-9_-]{0,39}$/),
+    grade: z.coerce.number().int().min(1).max(11),
     kind: z.enum(['n', 's', 'p', 'b', 'c']),
     language: z
       .string()

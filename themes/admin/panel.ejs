@@ -3,7 +3,7 @@
 <header><div class="wrap bar"><%- include('brand') %><span>Редакция</span>
 <a href="/" target="_blank" rel="noopener">Каталог</a><button id="logout">Выйти</button></div></header>
 <main class="wrap">
-<nav id="sections"><% if(owner){ %><a href="<%= base %>/studio">Студия комиксов</a><a href="<%= base %>/studio#chat">Чебурашица</a><a href="<%= base %>/studio/network">Настройки → Сетевые подключения</a><a href="<%= base %>/studio/openai">Настройки → Искусственный интеллект → OpenAI</a><% } %><% if(publish){ %><button id="materials" aria-pressed="true">Учебные материалы</button><button id="comics" aria-pressed="false">Комиксы</button><% } %></nav>
+<nav id="sections"><% if(education){ %><a href="/cabinet">Личный кабинет</a><% } %><% if(owner){ %><a href="<%= base %>/studio">Студия комиксов</a><a href="<%= base %>/studio#chat">Чебурашица</a><a href="<%= base %>/studio/network">Настройки → Сетевые подключения</a><a href="<%= base %>/studio/openai">Настройки → Искусственный интеллект → OpenAI</a><% } %><% if(publish){ %><button id="materials" aria-pressed="true">Учебные материалы</button><button id="comics" aria-pressed="false">Комиксы</button><% } %></nav>
 <p id="message" role="status"></p>
 <div id="account"></div>
 <% if(publish){ %><div id="publication"><section id="library">
@@ -20,8 +20,8 @@
 <label class="wide file"><span id="fileLabel">Файл PDF · до 20 МБ</span><span class="choose" id="picked">Выбрать файл</span><input id="upload" type="file" accept=".pdf,application/pdf"></label>
 <div class="wide between"><span id="hint" role="status"></span><a id="open" target="_blank" rel="noopener" hidden>Предпросмотр файла</a></div>
 <label class="wide">Название темы<input name="title" maxlength="200" required></label>
-<label>Предмет<select name="subject" required><option value="">Выберите предмет</option><option value="it">Информатика</option><option value="tech">Труд (технология)</option><option value="project">Индивидуальный проект</option></select></label>
-<label>Класс<select name="grade" required><option value="">Выберите класс</option><% for(let i=5;i<=11;i++){ %><option value="<%= i %>"><%= i %> класс</option><% } %></select></label>
+<label>Предмет<select name="subject" required><option value="">Выберите предмет</option><% for(const s of subjects){ %><option value="<%= s.id %>"><%= s.name %></option><% } %></select></label>
+<label>Класс<select name="grade" required><option value="">Выберите класс</option><% for(let i=1;i<=11;i++){ %><option value="<%= i %>"><%= i %> класс</option><% } %></select></label>
 <label>Буква класса<input name="section" maxlength="12" placeholder="А"></label>
 <label>Вариант карточки<select id="parent"></select></label>
 <label>Номер урока<input name="lesson" type="number" min="1" max="9999"></label>

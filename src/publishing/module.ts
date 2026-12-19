@@ -117,6 +117,7 @@ export class Publishing implements Module {
         .map((c) => ({ ...c, variants: all.filter((v) => v.parent === c.id) }))
       return views.render('catalog', {
         cards,
+        education: config.education,
         original,
         legacy: !!legacy || all.some((c) => c.id === 'white-v5'),
       })

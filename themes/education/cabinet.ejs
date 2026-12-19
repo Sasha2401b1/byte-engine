@@ -1,0 +1,79 @@
+<!doctype html><html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="csrf" content="<%= csrf %>"><title>Личный кабинет · Байт знаний</title>
+<link rel="stylesheet" href="/login/style.css"><script defer src="/login/school.js"></script>
+<style>
+body{overflow-wrap:anywhere} .bar,form,.actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:12px 0}
+.bar strong{margin-right:auto}.surface,details{margin:14px 0}summary{cursor:pointer;font-weight:650;color:#2155d9;padding:6px 0}
+label{flex:1 1 155px}label:has([type=checkbox]){display:flex;align-items:center}input[type=checkbox]{width:20px;height:20px}
+select,input,button,.bar>*{max-width:100%}form>*{min-width:0}form button{align-self:end}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:14px}
+.grid .surface{margin:0;border-top:4px solid #2155d9}article p,.surface p{margin:8px 0}
+#message:not(:empty){position:sticky;top:8px;background:#172944;color:white;border-radius:12px;padding:12px;z-index:3}
+small{color:#546985} .print{display:none}.wide{flex-basis:100%}.slot{padding:8px 0;border-bottom:1px solid #dce4ef}
+@page{size:A4;margin:16mm}
+@media print{body>*:not(.print){display:none}.print{display:block}body{background:white;font:10pt sans-serif}table{border-collapse:collapse;width:100%;table-layout:fixed}td,th{border:1px solid;padding:4px}tr{break-inside:avoid}}
+</style></head>
+<% const title=l=>[l.label,l.subgroup,l.name,l.school].filter(Boolean).join(' · ')
+const days=['','Пн','Вт','Ср','Чт','Пт','Сб']
+const active=list.filter(l=>l.state==='active'&&!l.archived)
+const next=active.flatMap(l=>l.lessons.filter(x=>x.date>=l.today).map(x=>({l,x}))).sort((a,b)=>a.x.date.localeCompare(b.x.date))
+const link=id=>materials.find(m=>m.id===id)
+const fmt=d=>d?d.split('-').reverse().join('.'):'Дата не назначена'
+%>
+<body><header><div class="wrap bar"><%- include('../admin/brand') %><a href="/">Каталог</a>
+<% if(base){ %><a href="<%= base %>">Редакция</a><% } %>
+<button id="logout">Выйти</button></div></header>
+<main class="wrap"><p id="message" role="status"></p>
+<h1><a href="/cabinet">Кабинет <%= teacher?'преподавателя':'ученика' %></a></h1>
+<% if(!current){ %>
+<% if(management){ %><%- include('management',{title}) %><% } %>
+<h2>Сегодня и ближайшие занятия</h2>
+<% if(active.length){ %><p><%= fmt(active[0].today) %></p><% } %>
+<div class="grid"><% for(const {l,x} of next.slice(0,6)){ %>
+<article class="surface"><small><%= l.today===x.date?'Сегодня':fmt(x.date) %> · <%= l.label %></small>
+<h3><a href="?load=<%= l.id %>#lesson-<%= x.number %>"><%= l.name %> · <%= x.title %></a></h3>
+<%= x.homework %>
+<% for(const m of x.materials.map(link).filter(Boolean)){ %><p><a href="/collection/<%= m.id %>.html"><%= m.title %></a></p><% } %>
+<% if(teacher&&!x.materials.some(link)){ %><p>Нет материалов</p><% } %></article>
+<% } %></div><% if(!next.length){ %><p>Ближайших уроков с назначенной датой нет.</p><% } %>
+<% if(substitutions.length){ %><h2>Мои замены</h2><% for(const s of substitutions){ %><p><%= fmt(s.scheduled) %> · №<%= s.period %> · <%= s.name %> · <%= s.grade %><%= s.letter %> · <%= s.location %></p><% }} %>
+<h2>Предметы и расписание</h2>
+<% if(teacher){ const total=list.filter(l=>l.state==='active'&&(!management||l.teacher===1)); %><p>Моя нагрузка за активный год · <%= total.reduce((s,l)=>s+l.weekly,0) %> ч в неделю</p>
+<% for(const subject of new Set(total.map(l=>l.name))){ %><p><%= subject %> · <%= total.filter(l=>l.name===subject).reduce((s,l)=>s+l.weekly,0) %> ч</p><% }} %>
+<div class="grid"><% for(const l of list){ %>
+<article class="surface"><small><%= l.school %> · <%= l.archived||l.state==='archive'?'Архив':l.state==='draft'?'Неактивный год':l.label %></small>
+<h3><a href="?load=<%= l.id %>"><%= l.name %> · <%= l.label %> <%= l.subgroup %></a></h3>
+<% if(teacher){ %><p><%= l.weekly %> ч в неделю · <%= l.hours %> ч в год <%= management?management.people.find(t=>t.id===l.teacher)?.login:'' %></p><% } %>
+<% for(const s of l.slots){ %><p><%= days[s.weekday] %> · №<%= s.period %> · <%= s.begins.slice(0,5) %>–<%= s.finishes.slice(0,5) %> <%= s.location %> <%= ['','· I неделя','· II неделя'][s.parity] %></p><% } %>
+<% for(const x of changes.filter(x=>x.load===l.id)){ %><p>№<%= x.period %> · <%= fmt(x.original) %> → <%= x.replacement?fmt(x.replacement):'отмена' %> <%= x.replaced?'· замена':'' %></p><% } %>
+</article><% } %></div>
+<details class="surface"><summary>Избранное · <%= favorites.length %></summary>
+<button id="transfer">Перенести закладки этого браузера в аккаунт</button>
+<% for(const m of favorites){ %><p><a href="/collection/<%= m.id %>.html"><%= m.title %></a> <button data-remove="<%= m.id %>">Убрать</button></p><% } %></details>
+<details class="surface"><summary>Настройки профиля</summary><form id="password" method="post">
+<label>Текущий пароль<input name="current" type="password" autocomplete="current-password" required></label>
+<label>Новый пароль<input name="password" type="password" autocomplete="new-password" minlength="12" required></label>
+<label>Код, если включена защита<input name="code" autocomplete="one-time-code"></label><button>Сменить пароль и выйти</button></form></details>
+<% }else{const l=current %>
+<h2><%= title(l) %></h2>
+<% if(teacher){ %><%- include('plan',{l,title,days}) %><% } %>
+<h2>Уроки и домашние задания</h2>
+<% if(!l.lessons.length){ %><p>Уроков пока нет.</p><% } %>
+<label>Поиск по урокам<input type="search" id="filter"></label>
+<div id="lessons"><% for(const x of l.lessons){ %>
+<article class="surface" id="lesson-<%= x.number %>"><small><%= fmt(x.date) %> · <%= x.type %> <%= teacher?(x.open?'· Открыт':'· Закрыт'):'' %></small>
+<h3>№<%= x.number %> · <%= x.title %></h3>
+<% if(x.homework){ %><p>Домашнее задание · <%= x.homework %></p><% } %>
+<% for(const m of x.materials.map(link).filter(Boolean)){ %><p><a href="/collection/<%= m.id %>.html"><%= m.kind %> · <%= m.title %></a> <button data-star="<%= m.id %>">В избранное</button></p><% } %>
+<% for(const f of attachments.filter(f=>x.files?.includes(f.id))){ %><p><a href="/cabinet/attachment/<%= f.id %>">Закрытый PDF · <%= f.label %></a></p><% } %>
+<% if(teacher){ %><p><%= x.section %> · <%= x.hours %> ч · <%= x.actual?'Проведён '+fmt(x.actual):'Нет фактической даты' %></p><p><%= x.note %></p>
+<% if(base){ %><p><a href="<%= base %>/studio#ktp=<%= encodeURIComponent(x.title) %>&amp;subject=<%= l.subject %>&amp;grade=<%= l.grade %>&amp;lesson=<%= x.number %>">Создать комикс к уроку</a></p><% } %>
+<% if(!x.materials.some(link)){ %><p>Нет опубликованных материалов</p><% } %>
+<% if(!l.archived&&l.state!=='archive'){ %><button data-edit="<%= x.number %>">Изменить урок</button><% } } %></article>
+<% } %></div>
+<% } %></main>
+<% if(current&&teacher){ %><section class="print"><h2><%= title(current) %> · <%= current.hours %> ч</h2>
+<table><thead><tr><th>№</th><th>Раздел и тема</th><th>Часы</th><th>План</th><th>Факт</th><th>Задание</th></tr></thead>
+<tbody><% for(const x of current.lessons){ %><tr><td><%= x.number %></td><td><%= x.section %> <%= x.title %></td><td><%= x.hours %></td><td><%= x.date %></td><td><%= x.actual %></td><td><%= x.homework %></td></tr><% } %></tbody></table></section><% } %>
+</body></html>

@@ -85,6 +85,12 @@ export class Catalog {
         { ...data, section: data.section ?? old?.section ?? '' },
         ...(data.lessons ?? old?.lessons ?? []),
       ]
+      const subjects = [...new Set(lessons.map((l) => l.subject))]
+      if (
+        (await tx.query('SELECT FROM subjects WHERE id=ANY($1)', [subjects])).rowCount !==
+        subjects.length
+      )
+        throw new Problem(400, 'Неизвестный предмет')
       const ids: number[] = []
       for (const l of lessons) {
         const result = await tx.query(

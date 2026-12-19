@@ -1,0 +1,77 @@
+<% const locked=l.state==='archive'||l.archived %>
+<section class="surface" id="plan" data-account="<%= account %>" data-title="<%= title(l) %>" data-slots="<%= JSON.stringify(l.slots) %>" data-load="<%= l.id %>" data-rev="<%= l.rev %>" data-rows="<%= JSON.stringify(l.lessons) %>" data-links="<%= JSON.stringify(materials) %>">
+<details><summary>Мои ученики · <%= students.length %></summary><p><%= students.map(s=>s.login).join(', ') %></p></details>
+<h3>Календарно-тематический план</h3>
+<p>Версия <%= l.rev %> · <%= l.lessons.reduce((n,x)=>n+x.hours,0) %> из <%= l.hours %> ч</p>
+<div class="actions"><a href="/cabinet/export?load=<%= l.id %>&format=csv">CSV</a><a href="/cabinet/export?load=<%= l.id %>&format=xlsx">XLSX</a>
+<% if(l.state!=='archive'){ %><button id="archive" data-state="<%= !l.archived %>"><%= l.archived?'Восстановить':'В архив' %></button><% } %></div>
+<% if(!locked){ %>
+<script defer src="/cabinet/offline/local.js"></script>
+<details><summary>Работа без сети</summary>
+<p>На личном устройстве можно сохранить зашифрованную копию последней серверной версии. Нужен отдельный пароль от 12 символов. Восстановить его нельзя. Списки учеников и сами файлы не сохраняются.</p>
+<form id="prepare" method="post"><label>Пароль копии<input id="localPassword" type="password" required minlength="12" autocomplete="new-password"></label>
+<label>Повторите пароль<input id="confirmPassword" type="password" required minlength="12" autocomplete="new-password"></label>
+<button>Подготовить копию</button></form><a href="/cabinet/offline/">Открыть сохранённые планы</a></details><% } %>
+<details><summary>Печать А4 и PDF</summary>
+<form id="printPlan">
+<label class="wide">ФИО преподавателя для печати<input name="teacher" maxlength="150"></label>
+<label><input name="landscape" type="checkbox"> Альбомная ориентация</label>
+<label><input name="dates" type="checkbox" checked> Плановые и фактические даты</label>
+<% for(const [key,name] of Object.entries({left:'Слева',right:'Справа',top:'Сверху',bottom:'Снизу'})){ %>
+<label><%= name %>, мм<input type="number" required name="<%= key %>" min="10" max="35" value="<%= key==='left'?25:15 %>"></label><% } %>
+<p class="wide">Включить другие классы в таблицу (до четырёх вместе с текущим)</p>
+<% for(const item of list.filter(x=>x.id!==l.id&&x.year===l.year&&x.grade===l.grade&&x.subject===l.subject)){ %>
+<label><input type="checkbox" name="extra" value="<%= item.id %>"><%= title(item) %></label><% } %>
+<button value="html">Печать</button><button value="pdf">Скачать PDF</button>
+</form></details>
+<details><summary>История версий</summary><p>Возврат меняет только КТП. Переносы и отмены в расписании сохраняются.</p>
+<% for(const h of history){ %><p>№<%= h.revision %> · <%= h.operation %> · <%= h.stamp.toLocaleString('ru',{timeZone:'Europe/Moscow'}) %> <% if(!locked&&h.revision!==l.rev){ %><button data-restore="<%= h.revision %>">Вернуть КТП</button><% } %></p><% } %>
+<% if(!locked&&history[0]?.import_batch){ %><button id="undoImport">Отменить последний импорт во всех классах партии</button><% } %>
+<% if(!locked&&l.lessons.length){ %><button data-clear>Очистить с сохранением версии</button><% } %>
+</details>
+<details><summary>Расписание · записей <%= l.slots.length %></summary>
+<% for(const s of l.slots){ %><p class="slot"><%= days[s.weekday] %> · №<%= s.period %> · <%= s.begins.slice(0,5) %>–<%= s.finishes.slice(0,5) %> <%= s.location %> <%= ['','· I неделя','· II неделя'][s.parity] %> <% if(!locked){ %><button data-unslot="<%= s.id %>">Убрать</button><% } %></p><% } %>
+<% if(!locked){ %><form data-plan="slot">
+<label>День<select name="weekday"><% for(let i=1;i<=l.days;i++){ %><option value="<%= i %>"><%= days[i] %></option><% } %></select></label>
+<label>Неделя<select name="parity"><option value="0">Каждая</option><option value="1">Первая</option><option value="2">Вторая</option></select></label>
+<label>№ урока<input type="number" min="1" name="period" required></label><label>Начало<input type="time" name="begins" required></label>
+<label>Конец<input type="time" name="finishes" required></label><label>Кабинет<input name="location"></label><button>Добавить</button></form>
+<% if(l.slots.length){ %><details><summary>Перенос, отмена или замена</summary>
+<form data-plan="exception"><label>Занятие<select name="slot"><% for(const s of l.slots){ %><option value="<%= s.id %>"><%= days[s.weekday] %> №<%= s.period %> · <%= s.begins %> · <%= ['каждая','I','II'][s.parity] %></option><% } %></select></label>
+<label>Исходная дата<input type="date" name="original" required></label>
+<label>Новая дата, пусто для отмены<input type="date" name="replacement"></label>
+<label>№ урока КТП для изменения даты, если нужно<input name="number" type="number" min="1"></label>
+<% if(management){ %><label>Замена преподавателя<select name="substitute"><option value="">Без замены</option><% for(const t of management.people.filter(p=>p.role==='Teacher')){ %><option value="<%= t.id %>"><%= t.login %></option><% } %></select></label><% } %>
+<button>Изменить занятие</button></form></details><% } %>
+<form id="calendar"><label>Рассчитать с даты<input type="date" name="from" value="<%= l.starts %>" required></label><button>Показать расчёт</button></form>
+<% } %></details>
+<% if(!locked){ %>
+<% if(!l.lessons.length){ %><details><summary>Копирование без дат и публикации</summary>
+<form data-plan="copy"><label>Исходный план<select name="source" required><% for(const s of list.filter(s=>s.subject===l.subject&&s.lessons.length)){ %><option value="<%= s.id %>"><%= title(s) %></option><% } %></select></label><button>Копировать</button></form></details>
+<% } %><details><summary>Импорт КТП</summary><p>Новые номера добавляются. При совпадении номера отметьте только нужные замены. Фактические и закреплённые даты, файлы и доступ учеников сохраняются.</p>
+<label>CSV в UTF-8, XLSX или DOCX · до 2 МБ<input type="file" id="file" accept=".csv,.xlsx,.docx"></label>
+<div id="wizard" hidden><label>Лист или таблица<select id="sheet"></select></label><label>Первая строка уроков<input id="start" type="number" min="1"></label>
+<% for(const s of list.filter(s=>s.year===l.year&&s.subject===l.subject&&s.grade===l.grade&&s.teacher===l.teacher&&!s.archived)){ %>
+<section data-target="<%= s.id %>" data-label="<%= s.label %>" data-version="<%= s.rev %>"><label><input type="checkbox" <%= l.id===s.id?'checked disabled':'' %>><%= title(s) %></label><div class="grid"></div></section><% } %>
+<button id="preview">Проверить и показать</button></div></details>
+<div id="previewRows"></div>
+<details id="editor"><summary>Добавить или изменить урок</summary>
+<form id="lesson">
+<label>Номер<input type="number" min="1" name="number" required></label>
+<label>Часы<input type="number" min="1" name="hours" value="1" required></label>
+<label>Раздел<input name="section"></label><label>Тип занятия<input name="type" list="types"></label>
+<datalist id="types"><option>Практическая работа</option><option>Контрольная работа</option><option>Диагностика</option></datalist>
+<label class="wide">Тема<input name="title" required maxlength="500"></label>
+<label>План<input type="date" name="date"></label><label>Факт<input type="date" name="actual"></label>
+<label><input name="fixed" type="checkbox"> Закрепить дату</label>
+<label class="wide">Домашнее задание<textarea name="homework"></textarea></label>
+<label class="wide">Примечание преподавателя<textarea name="note"></textarea></label>
+<div class="wide"><b>Закрытые PDF класса</b>
+<p>Выберите документы и сохраните урок. Ученики получат их только после открытия урока.</p>
+<div id="privateFiles" data-items="<%= JSON.stringify(attachments) %>"></div>
+<label>Загрузить PDF до 10 МБ<input type="file" id="privateUpload" accept=".pdf,application/pdf"></label></div>
+<div class="wide"><b>Материалы</b><div id="attached"></div></div>
+<label>Название или тип материала<input type="search" id="query"></label><button type="button" id="search">Найти материалы</button><div class="wide" id="results"></div>
+<label><input name="open" type="checkbox"> Открыть урок, материалы и задание ученикам</label>
+<button class="primary">Сохранить урок</button><button type="button" id="newLesson">Новый урок</button><button type="button" id="delete" hidden>Удалить</button>
+</form></details><% } %></section>

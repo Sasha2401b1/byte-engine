@@ -1,0 +1,42 @@
+<!doctype html><html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>КТП без сети · Байт знаний</title><meta name="csrf" content="">
+<link rel="stylesheet" href="/login/style.css"><script defer src="/login/school.js"></script>
+<script defer src="/cabinet/offline/local.js"></script>
+<style>
+main{overflow-wrap:anywhere}input,select,textarea,button{max-width:100%}form,section,label{margin:12px 0}
+#message{position:sticky;top:0;background:#172944;color:white;padding:10px;z-index:2}
+#offlineForm{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:10px}
+#offlineForm label{margin:0}input[type=checkbox]{width:22px;height:22px}
+[hidden]{display:none!important}.tools{display:flex;flex-wrap:wrap;gap:8px}dialog{max-width:95%;overflow-wrap:anywhere}
+</style></head>
+<body><main class="wrap"><a href="/cabinet">← Кабинет</a>
+<h1>КТП без сети</h1>
+<p role="status" id="message">Откройте копию на этом устройстве</p>
+<form class="surface" id="unlock" method="post">
+<label>Сохранённая копия<select id="copies" required></select></label>
+<label>Отдельный пароль копии<input id="pass" type="password" minlength="12" required autocomplete="off"></label>
+<button class="primary">Открыть копию</button></form>
+<section id="localPlan" hidden>
+<h2 id="localTitle"></h2>
+<p>Правки остаются на устройстве до синхронизации. Если сеанс истёк, <a href="/login" target="_blank" rel="noopener">войдите в другой вкладке</a> и повторите отправку.</p>
+<div class="tools"><button id="sync">Синхронизировать</button><button id="lock">Заблокировать</button><button id="forget">Удалить копию</button></div>
+<section class="surface">
+<label>Выберите урок<select id="localRows"></select></label>
+<form id="offlineForm">
+<label>Номер<input name="number" type="number" required min="1" max="9999"></label>
+<label>Часы<input name="hours" type="number" min="1" max="100" required></label>
+<label>Тема<input name="title" maxlength="500" required></label>
+<label>Раздел<input name="section" maxlength="2000"></label>
+<label>Тип урока<input name="type" maxlength="2000"></label>
+<label>План<input name="date" type="date"></label>
+<label>Факт<input name="actual" type="date"></label>
+<label>Закрепить дату<input type="checkbox" name="fixed"></label>
+<label>Задание<textarea name="homework" maxlength="2000"></textarea></label>
+<label>Примечание<textarea name="note" maxlength="2000"></textarea></label>
+<label>Открыть ученикам после синхронизации<input name="open" type="checkbox"></label>
+<button class="primary">Записать в копию</button>
+<button type="button" id="dropLesson">Удалить урок</button>
+</form></section>
+<h3>Расписание на момент загрузки</h3><div id="weekly"></div>
+</section></main></body></html>

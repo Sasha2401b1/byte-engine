@@ -28,7 +28,7 @@ export class Studio implements Module {
         throw new Problem(403, 'Только владелец')
     })
     app.get(prefix, async (req, reply) =>
-      reply.type('text/html').send(await admin.render('studio', { csrf: req.studioCsrf! })),
+      reply.type('text/html').send(await admin.render('studio', { csrf: req.pageCsrf! })),
     )
     networkRoutes(app, prefix, queue, async (csrf) => admin.render('network', { csrf }))
     driveRoutes(app, prefix, queue, store)
@@ -75,8 +75,7 @@ export class Studio implements Module {
         )
       ).rows
       const grades = (await db.query('SELECT id FROM grades ORDER BY id')).rows
-      const subjects = (await db.query("SELECT * FROM subjects WHERE id IN ('it','tech','project')"))
-        .rows
+      const subjects = (await db.query('SELECT id,name FROM subjects ORDER BY name')).rows
       const prefs = (
         await db.query('SELECT prefs,folder FROM studio_preferences WHERE owner_id=$1', [owner])
       ).rows[0]
@@ -250,7 +249,7 @@ export class Studio implements Module {
         language: 'ru',
         ...old,
         attachments: undefined,
-        lesson: old?.lesson ?? '',
+        lesson: old ? (old.lesson ?? '') : (p.lesson ?? ''),
         date: old?.date ?? '',
         fileId: row.result.fileId,
         status: 'published',

@@ -56,7 +56,20 @@ const headers={cookie,'x-csrf-token':panel.body.match(/name="csrf" content="(.*?
 if(process.env.BYTE_STORAGE.endsWith('/files')){
  const create=await app.inject({url:'/admin2401/account/create',method:'POST',headers,payload:{login:'test7',surname:'Семитестов'}})
  assert.equal(create.statusCode,200)
+ await db.query(`INSERT INTO school_years(name,starts,ends,days,zone,state) VALUES('2026','2026-09-01','2027-05-31',5,'Europe/Moscow','active');
+ INSERT INTO school_classes(year,grade,letter) VALUES(1,7,'А');
+ INSERT INTO teaching(room,subject,teacher,subgroup,weekly,hours) VALUES(1,'it',1,'',1,34)`)
+ const upload=await app.inject({url:'/cabinet/attachment?load=1&label=task.pdf',method:'POST',headers:{...headers,'content-type':'application/pdf'},payload:pdf('Private')})
+ assert.equal(upload.statusCode,200)
+ const lesson={title:'Копия',number:1,hours:1,files:[upload.json().id]}
+ const plan=await app.inject({url:'/cabinet/plan',method:'POST',headers,payload:{op:'save',rev:0,load:1,rows:[lesson]}})
+ assert.equal(plan.statusCode,200)
 }
+const plan=(await db.query('SELECT content FROM plan_versions WHERE load=1 AND revision=1')).rows[0].content
+assert.equal(plan[0].title,'Копия')
+const attachment='/cabinet/attachment/'+plan[0].files[0]
+assert.equal((await app.inject(attachment)).statusCode,401)
+assert.deepEqual((await app.inject({url:attachment,headers})).rawPayload,pdf('Private'))
 const account=(await app.inject({url:'/admin2401/account?section=users',headers})).json()
 assert.equal(account.users[0].surname,'Семитестов')
 assert.deepEqual(account.roles.sort(),['Owner','Teacher'])

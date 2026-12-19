@@ -669,6 +669,7 @@ function issue() {
       },
     ),
   )
+  if (p.lesson) $('meta').prepend(el('p', 'Урок КТП №' + p.lesson))
   $('manage').hidden = !record.material
   $('manage').href = base + '#material=' + record.material
   $('sync').textContent = record.sync ? 'Остановить синхронизацию' : 'Включить синхронизацию'
@@ -1650,7 +1651,26 @@ async function init() {
     }
   }
   await list()
-  if (hash === '#chat') {
+  if (hash.startsWith('#ktp=')) {
+    historyReplace()
+    const params = new URLSearchParams(hash.slice(1))
+    const topic = params.get('ktp'),
+      subject = params.get('subject'),
+      grade = Number(params.get('grade')),
+      lesson = Number(params.get('lesson'))
+    if (
+      !topic ||
+      !config.subjects.some((s) => s.id === subject) ||
+      !config.grades.some((g) => g.id === grade) ||
+      !Number.isInteger(lesson) ||
+      lesson < 1 ||
+      lesson > 9999
+    )
+      throw Error('Проверьте данные КТП')
+    if (confirm('Создать черновик комикса к уроку №' + lesson + ' «' + topic + '»?')) {
+      await create({ ...blank(), name: topic.slice(0, 200), topic, subject, grade, lesson })
+    } else return location.replace('/cabinet')
+  } else if (hash === '#chat') {
     const general = config.projects.find((x) => x.scope === 'general')
     if (general) await load(general.id)
     else await create(blank('general'))

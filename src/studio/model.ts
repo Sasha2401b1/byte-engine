@@ -82,8 +82,9 @@ const chat = z.object({
 export const project = z
   .object({
     name,
-    subject: z.enum(['it', 'tech', 'project']),
-    grade: z.int().min(5).max(11),
+    subject: z.string().regex(/^[a-z][a-z0-9_-]{0,39}$/),
+    lesson: z.int().min(1).max(9999).optional(),
+    grade: z.int().min(1).max(11),
     series: name,
     story: name,
     number: z.int().positive(),
