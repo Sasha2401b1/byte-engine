@@ -22,11 +22,13 @@ function xml(
   data: string,
   kind: 'word' | 'sheet' | 'shared',
   shared: string[],
-  budget = { chars: 3000000 },
+  budget = { chars: 3000000, cells: 100000 },
 ) {
   const tables: Table[] = [],
     parser = new SaxesParser()
-  let depth = 0,
+  let span = 1,
+    continuation = false,
+    depth = 0,
     table: Table = [],
     row: string[] = [],
     value = '',
@@ -54,11 +56,24 @@ function xml(
       if (n === 'tc') {
         value = ''
         index = row.length
+        span = 1
+        continuation = false
       }
+      if (n === 'gridSpan') {
+        span = Number(tag.attributes['w:val'] ?? tag.attributes.val)
+        check(Number.isInteger(span) && span > 0 && index + span <= 64)
+      }
+      if (n === 'vMerge') continuation = (tag.attributes['w:val'] ?? tag.attributes.val) !== 'restart'
+      if (n === 'br') value += '\n'
       if (n === 'p' && value) value += '\n'
     } else {
       if (n === 'si') value = ''
-      if (n === 'row') row = []
+      if (n === 'row') {
+        row = []
+        const pos = Number(tag.attributes.r || table.length + 1)
+        check(Number.isInteger(pos) && pos > table.length && pos <= 1000)
+        while (table.length < pos - 1) table.push([])
+      }
       if (n === 'c') {
         value = ''
         index = tag.attributes.r ? column(tag.attributes.r) : row.length
@@ -66,17 +81,23 @@ function xml(
       }
       if (n === 'mergeCell') {
         const [first, last] = tag.attributes.ref.split(':')
-        const line = table[Number(first.replace(/[A-Z]/g, '')) - 1]
-        if (line && last && first.replace(/[A-Z]/g, '') === last.replace(/[A-Z]/g, '')) {
-          const start = column(first),
-            end = column(last)
-          for (let i = start + 1; i <= end; i++)
-            if (!line[i] && line[start]) {
-              budget.chars -= line[start].length
+        const top = Number(first.replace(/[A-Z]/g, '')) - 1,
+          bottom = Number(last.replace(/[A-Z]/g, '')) - 1
+        const start = column(first),
+          end = column(last)
+        check(top >= 0 && bottom >= top && bottom < 1000 && end >= start)
+        budget.cells -= (bottom - top + 1) * (end - start + 1)
+        check(budget.cells >= 0)
+        const v = table[top]?.[start]
+        if (v)
+          for (let y = top; y <= bottom && y < table.length; y++)
+            for (let x = start; x <= end; x++) {
+              if (table[y][x]) continue
+              budget.chars -= v.length
               check(budget.chars >= 0)
-              line[i] = line[start]
+              while (table[y].length <= x) table[y].push('')
+              table[y][x] = v
             }
-        }
       }
     }
     if (n === 't' || n === 'v') capture = true
@@ -98,7 +119,8 @@ function xml(
         check(shared[Number(value)] !== undefined)
         value = shared[Number(value)]
       }
-      row[index] = value.trim()
+      if (continuation) value = table.at(-1)?.[index] || ''
+      for (let offset = 0; offset < span; offset++) row[index + offset] = value.trim()
     }
     if (n === 'row' || n === 'tr') {
       check(table.length < 1000)
@@ -110,7 +132,7 @@ function xml(
   parser.write(data).close()
   return tables
 }
-export async function readTables(file: Buffer, ext: string) {
+export async function readTables(file: Buffer, ext: string, metadata = { epoch1904: false }) {
   check(file.length <= 2 * 1024 * 1024)
   if (ext === 'csv') {
     const data = new TextDecoder('utf-8', { fatal: true }).decode(file)
@@ -144,14 +166,16 @@ export async function readTables(file: Buffer, ext: string) {
           !entry.isEncrypted() &&
           !/vba|\.bin$|embeddings|externalLinks/i.test(path),
       )
-      if (!/^(word\/document|xl\/(sharedStrings|worksheets\/sheet\d+))\.xml$/.test(path)) continue
+      if (!/^(word\/document|xl\/(workbook|sharedStrings|worksheets\/sheet\d+))\.xml$/.test(path))
+        continue
       check(!parts.has(path))
       parts.set(path, (await buffer(await zip.openReadStreamPromise(entry))).toString('utf8'))
     }
   } finally {
     zip.close()
   }
-  const budget = { chars: 3000000 }
+  const budget = { chars: 3000000, cells: 100000 }
+  metadata.epoch1904 = /\bdate1904\s*=\s*["'](?:1|true)["']/i.test(parts.get('xl/workbook.xml') || '')
   const shared: string[] = []
   if (parts.has('xl/sharedStrings.xml')) xml(parts.get('xl/sharedStrings.xml')!, 'shared', shared)
   const tables =

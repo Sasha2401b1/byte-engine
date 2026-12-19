@@ -290,7 +290,7 @@ function setupImport(load, preview) {
     homework: ['Домашнее задание', /домаш|д\/з/],
     note: ['Примечание', /примеч/],
   }
-  let tables
+  let tables, epoch1904
   const table = () => tables[Number($('sheet').value)]
   const targets = [...document.querySelectorAll('[data-target]')]
   function map() {
@@ -315,12 +315,32 @@ function setupImport(load, preview) {
         headers.forEach((s, i) =>
           select.add(new Option(i + 1 + ' · ' + s + ' · ' + (rows[start]?.[i] || ''), i)),
         )
-        const matches = headers.map((s, i) => (re.test(s) ? i : -1)).filter((i) => i >= 0)
+        const matches = headers
+          .map((s, i) => (re.test(s) && !(key === 'date' && /факт/.test(s)) ? i : -1))
+          .filter((i) => i >= 0)
         const normal = (s) => s.replace(/[ -]/g, '').toLowerCase()
         const found =
           matches.find((i) => normal(headers[i]).includes(normal(block.dataset.label))) ??
           (matches.length === 1 ? matches[0] : undefined)
         if (found !== undefined) select.value = found
+        const signature =
+          'columns-' +
+          load +
+          '-' +
+          block.dataset.target +
+          '-' +
+          key +
+          '-' +
+          JSON.stringify(headers).slice(0, 2000)
+        try {
+          const previous = sessionStorage.getItem(signature)
+          if (previous !== null) select.value = previous
+        } catch {}
+        select.onchange = () => {
+          try {
+            sessionStorage.setItem(signature, select.value)
+          } catch {}
+        }
         const item = element('label', label)
         item.append(select)
         grid.append(item)
@@ -329,7 +349,12 @@ function setupImport(load, preview) {
   }
   function sheet() {
     const index = table().findIndex((r) => r.some((v) => /тема|содержание/i.test(v)))
-    const first = table().findIndex((r, i) => i > index && r.some((v) => /^\d+$/.test(v)))
+    const first = table().findIndex(
+      (r, i) =>
+        i > index &&
+        r.some((v) => /^\d+(?:\s*[-–—]\s*\d+)?$/.test(v)) &&
+        r.some((v) => /[а-яёa-z]/i.test(v)),
+    )
     $('start').value = first < 0 ? index + 2 : first + 1
     map()
   }
@@ -340,7 +365,9 @@ function setupImport(load, preview) {
     if (!file) return
     if (file.size > 2097152) return message('Файл больше 2 МБ')
     const ext = file.name.split('.').pop().toLowerCase()
-    tables = (await post('/cabinet/file?' + new URLSearchParams({ load, ext }), file, true)).tables
+    const result = await post('/cabinet/file?' + new URLSearchParams({ load, ext }), file, true)
+    tables = result.tables
+    epoch1904 = result.epoch1904
     $('sheet').replaceChildren(
       ...tables.map((t, i) => new Option('№ ' + (i + 1) + ' · строк ' + t.length, i)),
     )
@@ -354,6 +381,7 @@ function setupImport(load, preview) {
     $('previewRows').replaceChildren()
     const body = {
       table: table(),
+      epoch1904,
       start: $('start').value,
       targets: targets
         .filter((b) => b.querySelector('input').checked)

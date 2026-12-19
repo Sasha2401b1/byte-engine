@@ -77,7 +77,8 @@ export class Education implements Module {
           .parse(req.query)
         await transaction(db, (c) => editable(c, req.actor!, load))
         try {
-          return { tables: await readTables(req.body as Buffer, ext) }
+          const metadata = { epoch1904: false }
+          return { tables: await readTables(req.body as Buffer, ext, metadata), ...metadata }
         } catch {
           throw new Problem(
             400,

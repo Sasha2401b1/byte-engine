@@ -28,16 +28,18 @@ const input = z.object({
     .max(1000),
   start: id.max(1000),
   confirm: z.boolean(),
+  epoch1904: z.boolean().default(false),
 })
-function date(s: string) {
-  if (/^\d{5}$/.test(s)) return new Date((Number(s) - 25569) * 86400000).toISOString().slice(0, 10)
+function date(s: string, epoch1904: boolean) {
+  if (/^\d{5}$/.test(s))
+    return new Date((Number(s) - (epoch1904 ? 24107 : 25569)) * 86400000).toISOString().slice(0, 10)
   return s.replace(
     /^(\d{1,2})[./](\d{1,2})[./](\d{4})$/,
     (_, d, m, y) => y + '-' + m.padStart(2, '0') + '-' + d.padStart(2, '0'),
   )
 }
 export async function importPlan(c: PoolClient, a: Actor, body: unknown) {
-  const { targets, table, start, confirm } = input.parse(body)
+  const { targets, table, start, confirm, epoch1904 } = input.parse(body)
   const results = []
   let programme: number | undefined,
     scope = ''
@@ -59,34 +61,61 @@ export async function importPlan(c: PoolClient, a: Actor, body: unknown) {
       if (
         !r.some((s) => s.trim()) ||
         /^\s*(итого|всего)/i.test(r.join(' ')) ||
-        (!/\d/.test(number) && /^тема урока$/i.test(title))
+        (!/\d/.test(number) && /^(тема|содержание)/i.test(title))
       )
         continue
-      if (!number && r.filter(Boolean).length === 1) {
+      if (new Set(r.filter(Boolean)).size === 1 && (!number || !/^\d/.test(number))) {
         section = r.find(Boolean)!
         continue
       }
-      const parsed = lesson.safeParse({
-        number,
-        title,
-        hours: get('hours'),
-        date: date(get('date')),
-        actual: date(get('actual')),
-        homework: get('homework'),
-        section: get('section') || section,
-        note: get('note'),
-        type: get('type'),
-        fixed: !!get('date'),
-      })
+      const range = /^(\d+)\s*[-–—]\s*(\d+)$/.exec(number)
+      const count = range ? Number(range[2]) - Number(range[1]) + 1 : 1
       if (
-        !parsed.success ||
-        [parsed.data.date, parsed.data.actual].some((v) => v && (v < l.starts || v > l.ends))
+        count < 1 ||
+        count > 100 ||
+        rows.length + count > 500 ||
+        !Number.isInteger(Number(get('hours')) / count)
       )
         throw new Problem(
           400,
-          'Строка ' + (i + 1) + ' · проверьте номер, тему, часы и даты для ' + l.label,
+          'Строка ' + (i + 1) + ' · проверьте диапазон номеров и распределение часов',
         )
-      rows.push(parsed.data)
+      const dates = (field: 'date' | 'actual') => {
+        const values = get(field)
+          .split(/[;,\n]/)
+          .map((s) => date(s.trim(), epoch1904))
+        if (values.length !== count && get(field))
+          throw new Problem(
+            400,
+            'Строка ' + (i + 1) + ' · укажите даты каждого урока через точку с запятой',
+          )
+        return values
+      }
+      const planned = dates('date'),
+        actual = dates('actual')
+      for (let offset = 0; offset < count; offset++) {
+        const parsed = lesson.safeParse({
+          number: range ? Number(range[1]) + offset : number,
+          title,
+          hours: Number(get('hours')) / count,
+          date: planned[offset],
+          actual: actual[offset],
+          homework: get('homework'),
+          section: get('section') || section,
+          note: get('note'),
+          type: get('type'),
+          fixed: !!planned[offset],
+        })
+        if (
+          !parsed.success ||
+          [parsed.data.date, parsed.data.actual].some((v) => v && (v < l.starts || v > l.ends))
+        )
+          throw new Problem(
+            400,
+            'Строка ' + (i + 1) + ' · проверьте номер, тему, часы и даты для ' + l.label,
+          )
+        rows.push(parsed.data)
+      }
     }
     if (!rows.length || !plan.safeParse(rows).success)
       throw new Problem(400, 'Нужно от 1 до 500 уроков без повторяющихся номеров')
