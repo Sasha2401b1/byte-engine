@@ -15,7 +15,7 @@ createdb "$PGDATABASE"
 pg_restore --no-owner --no-acl --single-transaction -d "$PGDATABASE" "$DELIVERY_DUMP"
 psql -X -v ON_ERROR_STOP=1 -c "ALTER SCHEMA public RENAME TO empty_schema; ALTER SCHEMA $schema RENAME TO public"
 snapshot(){
- for table in deliveries candidates attempts delivery_history submissions bank_versions; do
+ for table in delivery_media deliveries candidates attempts delivery_history submissions bank_versions; do
  psql -XAt -v ON_ERROR_STOP=1 -c "SELECT row_to_json(t)::text FROM $table t ORDER BY 1" | sha256sum
  done
 }
@@ -27,4 +27,4 @@ createdb "$PGDATABASE"
 python3 scripts/backup.py restore "$lab/archive/delivery.gpg"
 snapshot > "$lab/after"
 diff "$lab/before" "$lab/after"
-echo "Содержимое шести таблиц совпало. Стенд $lab, база $PGDATABASE"
+echo "Содержимое семи таблиц совпало. Стенд $lab, база $PGDATABASE"

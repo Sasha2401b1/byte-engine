@@ -792,7 +792,7 @@ function questionEditor(node, q, draw) {
   })
   node.append(el('h2', 'Ответ и оценивание'))
   if (q.mode === 'programming') programEditor(node, q, draw)
-  else if (['file', 'manual', 'essay'].includes(q.mode)) {
+  if (['file', 'manual', 'essay', 'programming'].includes(q.mode)) {
     node.append(field('Требования к работе или файлам', q, 'requirements', 'area'))
     q.criteria.forEach((c, i) =>
       node.append(

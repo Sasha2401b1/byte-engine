@@ -199,8 +199,16 @@ export function validate(q: Question, ready: boolean, disabled: string[] = []) {
     'Пустой блок',
   )
   if (m === 'programming') {
-    check(p && (p.manual || (p.approved && p.tests.some((t) => t.weight > 0))), 'Утвердите тесты с положительным весом')
+    check(
+      p && (p.manual || (p.approved && p.tests.some((t) => t.weight > 0))),
+      'Утвердите тесты с положительным весом',
+    )
     check(new Set(p.languages.map((l) => l.name)).size === p.languages.length, 'Языки повторяются')
+    if (p.manual && q.criteria.length)
+      check(
+        Math.abs(q.criteria.reduce((s, c) => s + c.points, 0) - q.points) < 1e-6,
+        'Сумма критериев должна совпадать с баллом',
+      )
     if (p.manual && !p.approved) return
     const inputs = new Map<string, string>()
     for (const [i, t] of p.tests.entries()) {
@@ -272,7 +280,9 @@ export function learner(q: Question) {
       languages: p.languages,
       seconds: p.seconds,
       memory: p.memory,
-      tests: (p.approved ? p.tests : []).filter((t) => t.open).map(({ input, output }) => ({ input, output })),
+      tests: (p.approved ? p.tests : [])
+        .filter((t) => t.open)
+        .map(({ input, output }) => ({ input, output })),
     },
   }
 }
