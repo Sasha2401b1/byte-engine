@@ -1,6 +1,6 @@
 {
   "name": "byte-engine",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "private": true,
   "type": "module",
   "engines": {
@@ -28,6 +28,7 @@
     "ipaddr.js": "2.5.0",
     "otpauth": "9.6.0",
     "pg": "8.23.1",
+    "playwright-core": "1.66.1",
     "qrcode-generator": "2.0.4",
     "saxes": "6.0.0",
     "sharp": "0.35.6",
@@ -42,7 +43,6 @@
     "@types/pg": "8.23.1",
     "@types/yauzl": "3.4.0",
     "@types/yazl": "3.3.1",
-    "playwright-core": "1.66.1",
     "prettier": "3.10.3",
     "typescript": "5.9.3"
   }

@@ -123,7 +123,39 @@ if ($('plan')) {
     await plan(data)
     location.reload()
   }
-  $('print').onclick = () => window.print()
+  submit($('printPlan'), async (data, b) => {
+    const loads = [load, ...new FormData($('printPlan')).getAll('extra')]
+    if (loads.length > 4) return message('Выберите до четырёх классов')
+    message('Подготовка документа…')
+    const r = await fetch('/cabinet/print', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-csrf-token': csrf },
+      body: JSON.stringify({
+        ...data,
+        dates: !!data.dates,
+        landscape: !!data.landscape,
+        loads,
+        format: b.value,
+      }),
+    })
+    if (!r.ok) return message((await r.json()).error)
+    if (b.value === 'pdf') {
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(await r.blob())
+      a.download = 'КТП.pdf'
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000)
+    } else {
+      $('printFrame')?.remove()
+      const frame = document.createElement('iframe')
+      frame.id = 'printFrame'
+      frame.style.cssText = 'position:fixed;left:-200vw;width:100vw;height:100vh'
+      frame.onload = () => frame.contentWindow.print()
+      frame.srcdoc = await r.text()
+      document.body.append(frame)
+    }
+    message('Документ готов')
+  })
   if ($('archive'))
     $('archive').onclick = () =>
       refresh({ op: 'archive', archived: $('archive').dataset.state === 'true' })

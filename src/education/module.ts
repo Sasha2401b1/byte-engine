@@ -1,3 +1,4 @@
+import { printPlan } from './print.ts'
 import { readFile } from 'node:fs/promises'
 import type { FastifyInstance } from 'fastify'
 import ejs from 'ejs'
@@ -38,6 +39,18 @@ export class Education implements Module {
         }),
       )
     })
+    app.post(
+      '/cabinet/print',
+      { config: { rateLimit: { max: 10, timeWindow: 60000 } } },
+      async (req, res) => {
+        const result = await printPlan(db, req.actor!, req.body)
+        if (typeof result === 'string') return res.type('text/html').send(result)
+        return res
+          .header('Content-Disposition', 'attachment; filename="ktp.pdf"')
+          .type('application/pdf')
+          .send(result)
+      },
+    )
     app.get('/cabinet/export', async (req, res) => {
       const { load, format } = z.object({ load: id, format: z.enum(['csv', 'xlsx']) }).parse(req.query)
       const l = await transaction(db, (c) => editable(c, req.actor!, load, false))

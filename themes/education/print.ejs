@@ -1,0 +1,17 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>КТП · <%= entries[0].subject %></title>
+<style>
+@page {size:A4 <%= d.landscape?'landscape':'portrait' %>;margin:<%= d.top %>mm <%= d.right %>mm <%= d.bottom %>mm <%= d.left %>mm;
+ @bottom-center {content:counter(page) " / " counter(pages);font:9pt sans-serif}}
+body{margin:0;color:#14243b;font:10pt/1.35 sans-serif;overflow-wrap:anywhere}
+h1{font-size:15pt;margin:0 0 2mm}p{margin:1mm 0 3mm}
+table{width:100%;border-collapse:collapse;table-layout:fixed}td,th{padding:1.6mm;border:0.2mm solid #68788c;vertical-align:top;white-space:pre-wrap}
+th{font-size:9pt}thead{display:table-header-group}tr{break-inside:avoid}td:first-child{width:8mm}small{display:block;color:#475569}strong{display:block}
+</style></head>
+<body><h1>Календарно-тематический план · <%= entries[0].subject %></h1>
+<p><%= entries[0].year %> · <%= entries.map(e=>e.label+' — '+e.hours+' ч').join(', ') %></p>
+<% if(d.teacher){ %><p>Преподаватель · <%= d.teacher %></p><% } %>
+<table><colgroup><col style="width:9mm"><% for(const e of entries){ %><col><% } %></colgroup>
+<thead><tr><th>№</th><% for(const e of entries){ %><th><%= e.label %></th><% } %></tr></thead>
+<tbody><% for(const number of numbers){ %><tr><td><%= number %></td>
+<% for(const e of entries){const x=e.rows.get(number) %><td><% if(x){ %><small><%= [x.section,x.type,x.hours+' ч'].filter(Boolean).join(' · ') %></small><strong><%= x.title %></strong><% if(d.dates){ %><small>План · <%= x.date?x.date.split('-').reverse().join('.'):'—' %> · Факт · <%= x.actual?x.actual.split('-').reverse().join('.'):'—' %></small><% } %><% if(x.homework){ %>Дома · <%= x.homework %><% } %><% }else{ %>—<% } %></td><% } %>
+</tr><% } %></tbody></table></body></html>

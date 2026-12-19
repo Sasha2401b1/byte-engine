@@ -3,8 +3,20 @@
 <details><summary>Мои ученики · <%= students.length %></summary><p><%= students.map(s=>s.login).join(', ') %></p></details>
 <h3>Календарно-тематический план</h3>
 <p>Версия <%= l.rev %> · <%= l.lessons.reduce((n,x)=>n+x.hours,0) %> из <%= l.hours %> ч</p>
-<div class="actions"><a href="/cabinet/export?load=<%= l.id %>&format=csv">CSV</a><a href="/cabinet/export?load=<%= l.id %>&format=xlsx">XLSX</a><button id="print">Печать А4</button>
+<div class="actions"><a href="/cabinet/export?load=<%= l.id %>&format=csv">CSV</a><a href="/cabinet/export?load=<%= l.id %>&format=xlsx">XLSX</a>
 <% if(l.state!=='archive'){ %><button id="archive" data-state="<%= !l.archived %>"><%= l.archived?'Восстановить':'В архив' %></button><% } %></div>
+<details><summary>Печать А4 и PDF</summary>
+<form id="printPlan">
+<label class="wide">ФИО преподавателя для печати<input name="teacher" maxlength="150"></label>
+<label><input name="landscape" type="checkbox"> Альбомная ориентация</label>
+<label><input name="dates" type="checkbox" checked> Плановые и фактические даты</label>
+<% for(const [key,name] of Object.entries({left:'Слева',right:'Справа',top:'Сверху',bottom:'Снизу'})){ %>
+<label><%= name %>, мм<input type="number" required name="<%= key %>" min="10" max="35" value="<%= key==='left'?25:15 %>"></label><% } %>
+<p class="wide">Включить другие классы в таблицу (до четырёх вместе с текущим)</p>
+<% for(const item of list.filter(x=>x.id!==l.id&&x.year===l.year&&x.grade===l.grade&&x.subject===l.subject)){ %>
+<label><input type="checkbox" name="extra" value="<%= item.id %>"><%= title(item) %></label><% } %>
+<button value="html">Печать</button><button value="pdf">Скачать PDF</button>
+</form></details>
 <details><summary>История версий</summary><p>Возврат меняет только КТП. Переносы и отмены в расписании сохраняются.</p>
 <% for(const h of history){ %><p>№<%= h.revision %> · <%= h.operation %> · <%= h.stamp.toLocaleString('ru',{timeZone:'Europe/Moscow'}) %> <% if(!locked&&h.revision!==l.rev){ %><button data-restore="<%= h.revision %>">Вернуть КТП</button><% } %></p><% } %>
 <% if(!locked&&l.lessons.length){ %><button data-clear>Очистить с сохранением версии</button><% } %>

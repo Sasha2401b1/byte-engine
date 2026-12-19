@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { ZipFile } from 'yazl'
@@ -182,4 +183,52 @@ test('Два преподавателя объединяют независим�
     (await sync(editor, 1, { note: 'Другое' }, { seen: 3, chosen: { '1.note': 'mine' } })).seen,
     4,
   )
+})
+test('Печать параллелей А4 и проверка текста многостраничного PDF', async (t) => {
+  const { ctx, admin, editor, a } = await group(t)
+  for (const load of [1, 2])
+    await ctx.request(
+      '/cabinet/plan',
+      'POST',
+      {
+        op: 'save',
+        rev: 0,
+        load,
+        rows: Array.from({ length: 68 }, (_, n) => ({
+          number: n + 1,
+          title: 'Проверка кириллицы ' + (n + 1),
+          hours: 1,
+          date: '2026-09-01',
+          homework: 'Подготовить задачу',
+        })),
+      },
+      admin,
+    )
+  const data = {
+    loads: [1, 2],
+    teacher: 'Синтетический преподаватель',
+    dates: false,
+    landscape: true,
+    top: 15,
+    bottom: 15,
+    left: 25,
+    right: 12,
+    format: 'pdf',
+  }
+  for (const user of [a, editor]) await ctx.request('/cabinet/print', 'POST', data, user, 403)
+  const result = await ctx.request('/cabinet/print', 'POST', data, admin)
+  const input = result.rawPayload
+  assert.match(execFileSync('pdfinfo', ['-'], { input }).toString(), /841.* x 59[45].*A4/)
+  const text = execFileSync('pdftotext', ['-layout', '-', '-'], { input }).toString()
+  assert.match(text, /Проверка кириллицы 68/)
+  assert.match(text, /7-А.*7-Б/)
+  assert.doesNotMatch(text, /01\.09\.2026/)
+  assert.match(text, /1\s*\/\s*[2-9]/)
+  const html = await ctx.request(
+    '/cabinet/print',
+    'POST',
+    { ...data, format: 'html', landscape: false, dates: true },
+    admin,
+  )
+  assert.match(html.body, /01.09.2026/)
 })
