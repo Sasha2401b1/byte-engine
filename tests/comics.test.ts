@@ -41,6 +41,10 @@ test('ZIP из двух страниц, проверка, черновик, чт
       const tile = await request(reader + '/' + p + '/' + n + '.webp')
       assert.equal(tile.rawPayload.toString('ascii', 8, 12), 'WEBP')
     }
+  const stats = (await request('/admin2401/statistics', 'GET', undefined, headers)).json()
+  assert.equal(stats.length, 1)
+  assert.equal(stats[0].kind_code, 'comic')
+  assert.equal(stats[0].hits, 1)
   await request(reader + '/1/13.webp', 'GET', undefined, {}, 400)
   await request(url, 'PUT', { ...draft, revision: 2 }, headers)
   await request(reader + '/2/1.webp', 'GET', undefined, {}, 404)

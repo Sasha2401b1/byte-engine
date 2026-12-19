@@ -101,8 +101,49 @@ test('Chromium: публикация с русским PDF, фильтры, ск
   await page.click('#publish')
   await page.waitForSelector('.live')
   await capture('comics')
+  await ctx.request('/')
+  await ctx.db.query(
+    "INSERT INTO accounts(login,status) VALUES('demo-7','invited'); INSERT INTO memberships SELECT id,1,'Student' FROM accounts WHERE login='demo-7'",
+  )
+  for (const [tab, selector] of Object.entries({
+    users: '#records article',
+    rights: '#records article',
+    stats: '#report table',
+    events: '#account article',
+    security: '#factor',
+    settings: '#site',
+  })) {
+    await page.click('#sections [data-tab=' + tab + ']')
+    await page.waitForSelector(selector)
+    await capture(tab, true)
+    if (tab === 'users') {
+      await page.click('#account details:nth-child(2) summary')
+      await page.fill('#batch textarea', 'login,group\nclass7,7А')
+      await page.click('[value=preview]')
+      await page.waitForSelector('#result:visible')
+      await capture('csv', true)
+    }
+  }
+  await page.selectOption('#site select', 'off')
+  await page.check('[name=registration]')
+  await page.click('#site button.primary')
+  await page.waitForSelector('#message:not(:empty)')
+  const guest = await browser.newPage()
+  assert.equal((await guest.goto(base + '/'))?.status(), 503)
+  for (const width of [360, 390, 1366]) {
+    await guest.setViewportSize({ width, height: 800 })
+    assert.ok(await guest.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    if (process.env.SCREENSHOTS)
+      await guest.screenshot({ path: join(process.env.SCREENSHOTS, 'maintenance-' + width + '.png') })
+  }
+  await guest.close()
+  await page.selectOption('#site select', 'on')
+  await page.click('#site button.primary')
+  await page.waitForSelector('#message:not(:empty)')
   await page.click('#logout')
   await page.waitForURL('**/admin2401/login')
+  await page.click('#signup summary')
+  await capture('registration', true)
   await page.goto(base + '/')
   await capture('catalog', true)
   await page.click('.grade[data-grade="7"]')

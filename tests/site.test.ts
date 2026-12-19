@@ -70,3 +70,47 @@ test('Настраиваемая панель', async (t) => {
     delete process.env.ADMIN_PATH
   }
 })
+test('Статистика различает выдачу, скачивание и технические запросы', async (t) => {
+  const ctx = await setup(t)
+  const h = await ctx.login(),
+    { request } = ctx
+  const file = (
+    await request(base + '/pdf', 'POST', pdf(), { ...h, 'content-type': 'application/pdf' })
+  ).json()
+  const { id } = (
+    await request(
+      base + '/materials',
+      'POST',
+      { ...fields, fileId: file.fileId, status: 'published' },
+      h,
+    )
+  ).json()
+  const path = '/collection/' + id + '.html'
+  await request('/')
+  await request('/', 'HEAD')
+  await request('/', 'GET', undefined, h)
+  await request('/', 'GET', undefined, { 'user-agent': 'Googlebot' })
+  await request(path)
+  await request(path + '?download=1')
+  await request(path + '?download=1', 'GET', undefined, { range: 'bytes=1-5' })
+  await request('/collection/missing.html', 'GET', undefined, {}, 404)
+  await ctx.restart()
+  const url = base + '/statistics?period='
+  const rows = (await request(url + 'today', 'GET', undefined, h)).json()
+  assert.deepEqual(rows.map((r: any) => r.kind_code).sort(), ['download', 'page', 'pdf'])
+  assert.equal(
+    rows.reduce((s: number, r: any) => s + r.hits, 0),
+    3,
+  )
+  assert.match((await request(url + 'current&csv=1', 'GET', undefined, h)).body, /Кодирование/)
+  for (const period of [
+    'previous',
+    'yesterday',
+    'week',
+    'month',
+    'custom&from=2025-01-01&to=2025-12-20',
+  ])
+    await request(url + period, 'GET', undefined, h)
+  await ctx.db.query('DROP TABLE daily_statistics')
+  await request('/')
+})

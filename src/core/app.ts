@@ -1,3 +1,4 @@
+import { Statistics } from '../statistics/module.ts'
 import { Users } from '../users/module.ts'
 import { uploads } from './uploads.ts'
 import { Comics } from '../comics/module.ts'
@@ -66,6 +67,7 @@ export async function build(config = settings(), db = connect()) {
   await app.register(cookie)
   await app.register(rate, { global: false })
   await new Auth().register(app, services)
+  await new Statistics().register(app, services)
   await app.register(serve, { root: resolve(admin.root, 'public'), prefix: config.base + '/static/' })
   if (existsSync(resolve(views.root, 'public')))
     await app.register(serve, { root: resolve(views.root, 'public'), prefix: '/', decorateReply: false })

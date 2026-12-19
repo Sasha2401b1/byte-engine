@@ -51,7 +51,7 @@ export function migrated(app: FastifyInstance, { db, config }: Services) {
         return reply.redirect('/collection/' + entry.id + '.html')
       const link = (
         await db.query(
-          `SELECT f.* FROM source_links s JOIN attachments a USING(material_id,file_id) JOIN materials m ON m.id=s.material_id JOIN files f ON f.id=s.file_id WHERE path=$1 AND m.status='published' LIMIT 1`,
+          `SELECT f.*,s.material_id FROM source_links s JOIN attachments a USING(material_id,file_id) JOIN materials m ON m.id=s.material_id JOIN files f ON f.id=s.file_id WHERE path=$1 AND m.status='published' LIMIT 1`,
           [path],
         )
       ).rows[0]
@@ -59,11 +59,12 @@ export function migrated(app: FastifyInstance, { db, config }: Services) {
         const b = await readFile(join(config.storage, link.id))
         if (link.format === 'step') return reply.type('application/octet-stream').send(b)
         if (path.endsWith('.bin')) return reply.type('application/octet-stream').send(gzipSync(b))
+        if (!preview) req.metric = { kind: 'pdf', id: link.material_id }
         return reply.type('application/pdf').send(b)
       }
       const r = (
         await db.query(
-          `SELECT sha256 FROM resources WHERE path=$1 AND ($2 OR owner_id IS NULL OR EXISTS(SELECT FROM materials WHERE file_id=owner_id AND status='published'))`,
+          `SELECT sha256,owner_id FROM resources WHERE path=$1 AND ($2 OR owner_id IS NULL OR EXISTS(SELECT FROM materials WHERE file_id=owner_id AND status='published'))`,
           [path, preview],
         )
       ).rows[0]
@@ -82,6 +83,18 @@ export function migrated(app: FastifyInstance, { db, config }: Services) {
         '.json': 'application/json',
       }
       if (path.endsWith('.html')) {
+        if (!preview) {
+          if (entry) req.metric = { kind: path.startsWith('comics/') ? 'comic' : 'page', id: entry.id }
+          else if (r.owner_id && path.startsWith('comics/')) {
+            const card = (
+              await db.query(
+                "SELECT id FROM materials WHERE file_id=$1 AND status='published' ORDER BY id LIMIT 1",
+                [r.owner_id],
+              )
+            ).rows[0]
+            if (card) req.metric = { kind: 'comic', id: card.id }
+          } else req.metric = { kind: 'page', id: '' }
+        }
         const hashes = Array.from(
           b.toString().matchAll(/<script>([\s\S]*?)<\/script>/g),
           (m) =>

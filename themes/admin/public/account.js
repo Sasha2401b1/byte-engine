@@ -328,3 +328,61 @@ if (byId('login')) {
     })
     .catch(fail)
 }
+async function renderReport(root) {
+  root.insertAdjacentHTML(
+    'beforeend',
+    `<div class="surface"><div class="tools"><select id="period" aria-label="Период"><option value="today">Сегодня</option><option value="yesterday">Вчера</option><option value="week" selected>Последние 7 дней</option><option value="month">Последние 30 дней</option><option value="current">Текущий месяц</option><option value="previous">Предыдущий месяц</option><option value="custom">Свой период</option></select><input aria-label="С" type="date" id="from" hidden><input aria-label="По" type="date" id="to" hidden><a id="csv">Скачать CSV</a></div><small>Москва · события, без подсчёта уникальных посетителей</small></div><div id="report"></div>`,
+  )
+  const period = byId('period'),
+    from = byId('from'),
+    to = byId('to'),
+    report = byId('report'),
+    csv = byId('csv')
+  let version = 0
+  async function refresh() {
+    const n = ++version
+    const custom = period.value === 'custom'
+    from.hidden = to.hidden = !custom
+    report.textContent = ''
+    csv.hidden = true
+    if (custom && (!from.value || !to.value)) return
+    const path =
+      'statistics?period=' + period.value + (custom ? '&from=' + from.value + '&to=' + to.value : '')
+    const rows = await api(path)
+    if (n !== version) return
+    csv.hidden = false
+    csv.href = base + '/' + path + '&csv=1'
+    const count = (kind) => rows.filter((r) => r.kind_code === kind).reduce((sum, r) => sum + r.hits, 0)
+    const views = count('page') + count('pdf') + count('comic')
+    report.innerHTML = `<div class="surface grid">${[
+      ['Просмотры', views],
+      ['Открытия PDF', count('pdf')],
+      ['Скачивания PDF', count('download')],
+      ['Комиксы', count('comic')],
+    ]
+      .map(([name, total]) => `<div><small>${name}</small><h2>${total}</h2></div>`)
+      .join('')}</div>`
+    for (const [key, title] of [
+      ['day', 'Просмотры по дням'],
+      ['material', 'Материалы'],
+      ['subject', 'Предметы'],
+      ['grade', 'Классы'],
+    ]) {
+      const sums = new Map()
+      for (const row of rows) {
+        if (!row[key] || row.kind_code === 'download') continue
+        const name = key === 'material' ? row.title + ' · ' + row.material : row[key]
+        sums.set(name, (sums.get(name) || 0) + row.hits)
+      }
+      const items = [...sums]
+      if (key !== 'day') items.sort((a, b) => b[1] - a[1])
+      const max = items.reduce((m, r) => Math.max(m, r[1]), 1)
+      report.insertAdjacentHTML(
+        'beforeend',
+        `<div class="surface"><h2>${title}</h2>${items.length ? '<table><tbody>' + items.map(([label, num]) => `<tr><td>${escapeText(label)}</td><td style="width:32%"><progress max="${max}" value="${num}"></progress></td><td>${num}</td></tr>`).join('') + '</tbody></table>' : 'Пока нет просмотров'}</div>`,
+      )
+    }
+  }
+  period.onchange = from.onchange = to.onchange = () => refresh().catch(fail)
+  await refresh()
+}

@@ -60,6 +60,7 @@ export class Auth implements Module {
           throw new Problem(401, 'Войдите в панель заново')
         }
         if (publishing.includes(path)) requireRight(req.actor, 'publish')
+        else if (path === '/statistics') requireRight(req.actor, 'statistics')
         else if (!['', '/logout', '/account', '/account/:operation'].includes(path))
           requireRight(req.actor, 'owner')
       }
