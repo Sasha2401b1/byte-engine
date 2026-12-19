@@ -8,7 +8,7 @@ export function uploads(app: FastifyInstance) {
     const mime = req.headers['content-type']?.split(';')[0].trim().toLowerCase()
     const expected = req.routeOptions.config.upload
     if (!expected) {
-      if (mime === 'application/pdf' || mime === 'application/zip')
+      if (mime === 'application/step' || mime === 'application/pdf' || mime === 'application/zip')
         throw new Problem(415, 'Недопустимый формат запроса')
       return
     }
@@ -22,6 +22,6 @@ export function uploads(app: FastifyInstance) {
 }
 declare module 'fastify' {
   interface FastifyContextConfig {
-    upload?: 'application/pdf' | 'application/zip'
+    upload?: 'application/pdf' | 'application/zip' | 'application/step'
   }
 }

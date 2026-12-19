@@ -100,7 +100,7 @@ export class Catalog {
  WHERE m.file_id=$1 AND lm.lesson_id=$2 AND m.id<>$3 AND m.kind=$4 AND lower(m.title)=lower($5)`,
         [data.fileId, lessonId, key, data.kind, data.title],
       )
-      if (!id && duplicate.rowCount) throw new Problem(409, 'Этот материал уже есть в уроке')
+      if (!id && !parent && duplicate.rowCount) throw new Problem(409, 'Этот материал уже есть в уроке')
       const args = [
         key,
         data.title,
@@ -114,7 +114,7 @@ export class Catalog {
         const update = await tx.query(
           `UPDATE materials SET title=$2,description=$3,language=$4,kind=$5,file_id=$6,status=$7,
  published_at=CASE WHEN $7='published' AND status='draft' THEN now() ELSE published_at END,
- updated_at=now(), revision=revision+1 WHERE id=$1 AND revision=$8 AND (kind='c')=($5='c')`,
+ trashed=false,updated_at=now(), revision=revision+1 WHERE id=$1 AND revision=$8 AND (kind='c')=($5='c')`,
           [...args, data.revision],
         )
         if (!update.rowCount) throw new Problem(409, 'Версия изменилась. Обновите список материалов')

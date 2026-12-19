@@ -1,7 +1,7 @@
 'use strict';
 (()=>{
  const base=new URL('../',document.currentScript.src);
- const raw='https://raw.githubusercontent.com/Sasha2401b1/byte-znaniy/main/';
+ const raw='/';
  const selector='a[data-pdf]';
  const inProgress=new Set();
  const hex=buf=>Array.from(new Uint8Array(buf),n=>n.toString(16).padStart(2,'0')).join('');
@@ -41,7 +41,7 @@
    }catch(_){
      if(tab&&!tab.closed)tab.close();
      const note=show(a,'Файл не загрузился. ');
-     const fallback=document.createElement('a');fallback.href=a.href;fallback.textContent='Открыть PDF на GitHub';fallback.rel='noopener';fallback.target='_blank';note.append(fallback);
+     const fallback=document.createElement('a');fallback.href=a.href;fallback.textContent='Открыть PDF';fallback.rel='noopener';fallback.target='_blank';note.append(fallback);
    }finally{inProgress.delete(sum);a.removeAttribute('aria-busy')}
  }
  document.addEventListener('click',e=>{

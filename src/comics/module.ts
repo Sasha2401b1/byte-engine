@@ -37,10 +37,15 @@ export class Comics implements Module {
         const result = preview
           ? await db.query("SELECT file_id, 'Предпросмотр' AS title FROM comics WHERE file_id=$1", [id])
           : await db.query(
-              "SELECT file_id,title FROM materials WHERE id=$1 AND status='published' AND kind='c'",
+              "SELECT coalesce(i.reader,m.file_id) file_id,title FROM materials m LEFT JOIN imports i ON i.material_id=m.id AND i.original=m.file_id WHERE m.id=$1 AND status='published' AND (kind='c' OR i.reader IS NOT NULL)",
               [id],
             )
         if (!result.rowCount) throw new Problem(404, 'Комикс не найден')
+        const series = await db.query(
+          "SELECT path FROM resources WHERE owner_id=$1 AND path LIKE '%/index.html'",
+          [result.rows[0].file_id],
+        )
+        if (series.rowCount) return reply.redirect('/' + series.rows[0].path)
         const pages = await db.query(
           'SELECT number,width,height FROM comic_pages WHERE comic_id=$1 ORDER BY number',
           [result.rows[0].file_id],
@@ -69,7 +74,7 @@ export class Comics implements Module {
             .parse(req.params)
           const id = preview ? z.uuid().parse(req.params.id) : idSchema.parse(req.params.id)
           const result = await db.query(
-            `SELECT comic_id FROM fragments WHERE page=$2 AND position=$3 AND ${preview ? 'comic_id=$1' : "comic_id=(SELECT file_id FROM materials WHERE id=$1 AND status='published' AND kind='c')"}`,
+            `SELECT comic_id FROM fragments WHERE page=$2 AND position=$3 AND ${preview ? 'comic_id=$1' : "comic_id=(SELECT coalesce(i.reader,m.file_id) FROM materials m LEFT JOIN imports i ON i.material_id=m.id AND i.original=m.file_id WHERE m.id=$1 AND status='published' AND (kind='c' OR i.reader IS NOT NULL))"}`,
             [id, page, position],
           )
           if (!result.rowCount) throw new Problem(404, 'Фрагмент не найден')
