@@ -32,7 +32,7 @@ pre,.fragment{white-space:pre-wrap}pre{padding:10px;background:#eff4fa;tab-size:
 <p>Ввод · <%=p.input%><br>Вывод · <%=p.output%><br>Лимиты · <%=p.seconds%> с, <%=p.memory%> МБ</p>
 <%for(const t of p.tests){%>Пример ввода<pre><%=t.input%></pre>Вывод<pre><%=t.output%></pre><%}%>
 <div class="screen program"><select aria-label="Язык"><%p.languages.forEach((l,j)=>{%><option value="<%=j%>"><%=l.name%></option><%})%></select>
-<%p.languages.forEach((l,j)=>{%><textarea aria-label="Решение" spellcheck="false" <%=j?'hidden':''%>><%=l.starter%></textarea><%})%><pre></pre><small>Запуск недоступен. Черновики сохраняются в этой вкладке до закрытия страницы.</small></div>
+<%p.languages.forEach((l,j)=>{%><textarea aria-label="Решение" spellcheck="false" <%=j?'hidden':''%>><%=l.starter%></textarea><%})%><pre></pre><small>Решение проверяет преподаватель. Программы здесь не запускаются. Черновики сохраняются в этой вкладке до закрытия страницы.</small></div>
 <div class="paper">Решение<br><br><br><br><br></div>
 <%}else if(m==='select'){%><select aria-label="Ответ"><option>Выберите ответ</option><%for(const v of q.options){%><option><%=v%></option><%}%></select><p class="paper"><%=q.options.join(' / ')%></p>
 <%}else if(['single','multiple','picture','boolean'].includes(m)){for(const v of m==='boolean'?['Верно','Неверно']:q.options){%><label><input type="<%=m==='multiple'?'checkbox':'radio'%>" name="q<%=i%>"> <%if(v.startsWith('data:image/')){%><img src="<%=v%>" alt="Вариант"><%}else{%><%=v%><%}%></label><%}}else if(m==='area'){%><p>Отметьте область на изображении.</p>

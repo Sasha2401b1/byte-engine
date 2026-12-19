@@ -165,7 +165,14 @@ function tools() {
     const node = el('section')
     node.append(
       el('h2', title),
-      el('small', tool + ' · версия 1 · совместимо с 0.6.0'),
+      el('p', ctx.catalogue[tool].description),
+      el(
+        'small',
+        tool +
+          ' · версия ' +
+          ctx.catalogue[tool].version +
+          (ctx.catalogue[tool].compatible ? ' · совместимо с 0.6.0' : ' · несовместимо'),
+      ),
       field('Включён', data, 'enabled', 'checkbox'),
     )
     const pick = grid()
@@ -656,10 +663,20 @@ function questionEditor(node, q, draw) {
   )
   const add = bar()
   for (const [k, v] of Object.entries(ctx.tools).sort(([a], [b]) => +recommended(b) - +recommended(a))) {
-    if (!enabled(k) || ['programming', 'area'].includes(k)) continue
+    if (!enabled(k) || ctx.catalogue[k].editor === 'answer') continue
     add.append(
       button((recommended(k) ? '★ ' : '+ ') + v, () => {
-        q.blocks.push({ tool: k, value: '', caption: '' })
+        q.blocks.push({
+          tool: k,
+          value:
+            {
+              logic: 'A ∧ (B ∨ ¬C)',
+              radix: '101_{2}',
+              formula: '\\frac{a}{b}',
+              table: 'A|B|A ∧ B\n0|0|0',
+            }[k] || '',
+          caption: '',
+        })
         draw()
       }),
     )

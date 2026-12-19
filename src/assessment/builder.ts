@@ -179,6 +179,7 @@ export function generate(input: unknown) {
     )
       continue
     if (d.ordered) values.sort(d.kind === 'string' ? undefined : (a, b) => +a - +b)
+    if (d.nonzero && values[1] === '0') continue
     const data =
       (d.kind === 'sequence' ? len + (len ? '\n' : '') : '') +
       values.join(d.kind === 'string' ? '' : d.separator)

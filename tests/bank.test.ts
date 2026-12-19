@@ -7,6 +7,8 @@ import { setup } from './helpers.ts'
 import { question, validate, modes, tools, learner } from '../src/assessment/model.ts'
 import { generate, grade, permute, work } from '../src/assessment/builder.ts'
 import { encode, decode, csv, table } from '../src/assessment/transfer.ts'
+import { ZipFile } from 'yazl'
+import { buffer } from 'node:stream/consumers'
 import sharp from 'sharp'
 const basic = {
   title: 'Логика и множества',
@@ -133,6 +135,32 @@ test('Круговой перенос, отклонение неизвестно
     const encoded = await encode([q], format)
     assert.deepEqual((await decode(encoded, format, [])).rows, [q])
   }
+  const zip = new ZipFile(),
+    out = buffer(zip.outputStream)
+  const rows = [
+    ['Вопрос', 'Тип', 'Варианты', 'Ответы', 'Баллы', 'Уровень'],
+    ['Столица', 'short', '', 'Москва', '1', '1'],
+  ]
+  zip.addBuffer(
+    Buffer.from(
+      '<w:document><w:tbl>' +
+        rows
+          .map(
+            (r) =>
+              '<w:tr>' +
+              r.map((v) => '<w:tc><w:p><w:r><w:t>' + v + '</w:t></w:r></w:p></w:tc>').join('') +
+              '</w:tr>',
+          )
+          .join('') +
+        '</w:tbl></w:document>',
+    ),
+    'word/document.xml',
+  )
+  zip.end()
+  const doc = await out
+  const parsed = await decode(doc, 'docx', [])
+  assert.deepEqual(question.parse(parsed.rows[0]).answers, ['Москва'])
+  await assert.rejects(decode(doc, 'zip', []))
   await assert.rejects(decode(Buffer.from('{"schema":"bad","items":[1]}'), 'json', []))
 })
 test('Банк · 1000 карточек, 10 × 20, права, редакции, три предмета, PDF и перезапуск', async (t) => {
@@ -271,6 +299,28 @@ test('Банк · 1000 карточек, 10 × 20, права, редакции,
       /0\.125/,
     )
   }
+  await post('configure', { tool: 'area', enabled: false, recommended: [] }, admin)
+  await post('save', { data: area, kind: 'question', load: 3, state: 'ready' }, a, 400)
+  const imported = {
+    load: 4,
+    format: 'zip',
+    file: (
+      await encode(
+        [
+          question.parse({
+            ...basic,
+            title: 'Проект-архив',
+            blocks: [{ tool: 'image', value: picture }],
+          }),
+        ],
+        'zip',
+      )
+    ).toString('base64'),
+  }
+  const check = await post('import', imported)
+  const { batch } = await post('import', { ...imported, confirm: check.hash })
+  assert.equal((await post('undo', { batch })).count, 1)
+  await post('undo', { batch }, a, 400)
   const essay = await save(
     {
       title: 'Метод',
@@ -323,31 +373,21 @@ test('Банк · 1000 карточек, 10 × 20, права, редакции,
   await post('share', { id: item.id, login: 'teacher3', shared: false, copy: false, edit: false })
   await post('get', { id: item.id }, b)
   await post('copy', { id: item.id, load: 2 }, b, 403)
+  const old = await post('get', item)
+  await post('save', { ...old, rev: 2, state: 'draft' })
+  assert.equal((await post('get', { id: item.id })).data.title, basic.title)
+  await db.query('INSERT INTO teaching_team(load,teacher) VALUES(1,3)')
+  await post('share', { id: sheet.id, login: 'teacher3', shared: false, copy: false, edit: true })
+  const shared = await post('get', sheet, b)
+  const secret = await save({ ...basic, title: 'Личный' })
+  shared.data.variants[0][0].id = secret.id
+  await post('save', shared, b, 403)
   await ctx.restart()
   assert.equal((await request(page, 'GET', undefined, a)).body, html)
 })
 
-import { evaluate, weighted, compareOutput, type Executor } from '../src/assessment/grading.ts'
+import { evaluate, weighted, compareOutput } from '../src/assessment/grading.ts'
 test('Внутренний контракт без исполнения, частичные баллы и нормализация', async () => {
-  const stub: Executor = {
-    async check() {
-      return { status: 'unavailable' }
-    },
-    async tryInput() {
-      return { status: 'unavailable' }
-    },
-    async submit() {
-      return { status: 'queued' }
-    },
-    async status() {
-      return { status: 'running' }
-    },
-  }
-  const req = { task: 1, revision: 1, language: 'C++20', source: 'текст' }
-  assert.equal((await stub.check(req)).status, 'unavailable')
-  assert.equal((await stub.tryInput(req, '')).status, 'unavailable')
-  assert.equal((await stub.submit(req, 1)).status, 'queued')
-  assert.equal((await stub.status('1')).status, 'running')
   assert.ok(compareOutput('a\r\nb', 'a\nb', 'exact'))
   assert.ok(compareOutput('  a  b', 'a\nb', 'tokens'))
   assert.equal(weighted(question.parse(task), [true, true, false]), 2)

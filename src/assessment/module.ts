@@ -10,7 +10,7 @@ import { readFile } from 'node:fs/promises'
 import ejs from 'ejs'
 import katex from 'katex'
 import { teacher, read, list, configure, save, state } from './store.ts'
-import { modes, profiles, tools, question, check, learner } from './model.ts'
+import { catalogue, modes, profiles, tools, question, check, learner } from './model.ts'
 import { generate, assemble, permute, work, grade } from './builder.ts'
 import { transfer, exportItems, table, csv } from './transfer.ts'
 
@@ -29,6 +29,7 @@ async function context(c: PoolClient, a: Actor) {
     account: a.id,
     loads: rows,
     tools,
+    catalogue,
     modes,
     profiles,
     config: (await c.query('SELECT * FROM bank_tools')).rows,

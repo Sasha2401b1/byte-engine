@@ -27,20 +27,64 @@ export const modes = {
   media: 'Аудио или видео',
   programming: 'Написать программу',
 }
-export const tools = {
-  heading: 'Заголовок',
-  text: 'Текст',
-  bold: 'Выделение',
-  list: 'Список',
-  table: 'Таблица / таблица истинности',
-  code: 'Код алгоритма',
-  formula: 'Формула / реакция',
-  image: 'Чертёж, фото или карта',
-  link: 'Материал',
-  media: 'Аудио или видео',
-  area: 'Выбор области',
-  programming: 'Написать программу',
+// Разрешённые редакторы и способы представления выбирает только сборка.
+const local = z
+  .string()
+  .max(512)
+  .regex(/^\/(?!\/)[a-zA-Z0-9._/-]+$/)
+  .refine((v) => !v.includes('..'))
+function extension(
+  name: string,
+  description: string,
+  view: string,
+  schema = z.string().max(8000),
+  editor = 'text',
+) {
+  return { name, description, view, editor, schema, version: 1, compatible: true }
 }
+export const registry = {
+  heading: extension('Заголовок', 'Название части задания', 'heading'),
+  text: extension('Текст', 'Фрагмент с сохранением строк', 'text'),
+  bold: extension('Выделение', 'Акцент в условии', 'bold'),
+  list: extension('Список', 'Одна строка на пункт', 'list'),
+  table: extension('Таблица / таблица истинности', 'Строки с разделителем |', 'table'),
+  code: extension('Код алгоритма', 'Текст с нумерацией без исполнения', 'code'),
+  logic: extension('Логическое выражение', 'И, ИЛИ, НЕ, импликация и эквивалентность', 'formula'),
+  radix: extension('Системы счисления', 'Запись числа с основанием в нижнем индексе', 'formula'),
+  formula: extension(
+    'Формула / реакция',
+    'Подмножество LaTeX в MathML',
+    'formula',
+    z.string().max(1000),
+  ),
+  image: extension(
+    'Чертёж, фото или карта',
+    'Растровое изображение с подписью',
+    'image',
+    z.string().max(1500000),
+    'image',
+  ),
+  link: extension('Материал', 'Локальная ссылка на учебный материал', 'link', local),
+  media: extension('Аудио или видео', 'Локальная запись и текст для печати', 'media', local),
+  area: extension(
+    'Выбор области',
+    'Два угла прямоугольника, доли ширины и высоты',
+    'area',
+    z.string(),
+    'answer',
+  ),
+  programming: extension(
+    'Написать программу',
+    'Профили языков и подготовка тестов',
+    'programming',
+    z.string(),
+    'answer',
+  ),
+}
+export const tools = Object.fromEntries(Object.entries(registry).map(([k, t]) => [k, t.name]))
+export const catalogue = Object.fromEntries(
+  Object.entries(registry).map(([k, { schema, ...meta }]) => [k, meta]),
+)
 const str = z.string().max(8000),
   label = z.string().trim().min(1).max(240),
   points = z.number().positive().max(10000).multipleOf(0.01)
@@ -89,7 +133,7 @@ const program = z.strictObject({
   approved: z.boolean(),
 })
 const block = z.strictObject({
-  tool: z.enum(Object.keys(tools) as [keyof typeof tools]),
+  tool: z.enum(Object.keys(registry) as [keyof typeof registry]),
   version: z.literal(1).default(1),
   value: z.string().max(1500000),
   caption: str.default(''),
@@ -126,13 +170,18 @@ export type Sample = z.infer<typeof sample>
 export function validate(q: Question, ready: boolean, disabled: string[] = []) {
   const { mode: m, answers: a, options: o, program: p } = q
   for (const b of q.blocks) {
-    check(!['area', 'programming'].includes(b.tool), 'Выберите способ ответа отдельно')
-    if (b.tool === 'link' || b.tool === 'media')
+    const tool = registry[b.tool]
+    check(tool.editor !== 'answer', 'Выберите способ ответа отдельно')
+    check(
+      b.version === tool.version && tool.schema.safeParse(b.value).success,
+      'Проверьте блок «' + tool.name + '»',
+    )
+    if (tool.view === 'formula') check(b.value.length <= 1000, 'Максимум 1000 символов в формуле')
+    if (tool.view === 'table')
       check(
-        /^\/(?!\/)[a-zA-Z0-9._/-]+$/.test(b.value) && !b.value.includes('..'),
-        'Укажите локальный путь к материалу',
+        b.value.split('\n').every((r) => r.split('|').length <= 32),
+        'До 32 столбцов',
       )
-    else if (b.tool !== 'image') check(b.value.length <= 8000, 'Слишком большой блок')
   }
   for (const key of [...q.blocks.map((b) => b.tool), m])
     check(!disabled.includes(key), 'Инструмент отключён · ' + key)
@@ -203,7 +252,7 @@ export function learner(q: Question) {
   const { title, blocks, mode, options, points, unit, requirements, program: p } = q
   return {
     title,
-    blocks,
+    blocks: blocks.map((b) => ({ ...b, tool: registry[b.tool].view })),
     mode,
     options,
     points,

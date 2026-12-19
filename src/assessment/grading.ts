@@ -1,15 +1,5 @@
 import { check, type Question } from './model.ts'
 
-// Контракт для №9. Авторизация и очередь исполнения появятся вместе с попытками.
-export type CodeRequest = { task: number; revision: number; language: string; source: string }
-export type CodeState =
-  { status: 'unavailable' | 'queued' | 'running' } | { status: 'done'; message: string }
-export interface Executor {
-  check(request: CodeRequest): Promise<CodeState>
-  tryInput(request: CodeRequest, input: string): Promise<CodeState>
-  submit(request: CodeRequest, attempt: number): Promise<CodeState>
-  status(job: string): Promise<CodeState>
-}
 export function compareOutput(actual: string, expected: string, method: 'tokens' | 'exact') {
   const normal = (s: string) =>
     method === 'tokens' ? s.trim().replace(/\s+/gu, ' ') : s.replace(/\r\n?/g, '\n')
