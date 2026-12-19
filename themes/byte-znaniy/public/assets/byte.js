@@ -107,7 +107,7 @@
    suggested.replaceChildren();
    if(/(?:^| )(?:видео\S*|вилка|компас|kompas|сапр)(?: |$)/u.test(normalize(value))&&results.some(c=>c.querySelector('a.video-ref'))){
      const link=document.createElement('a'),caption=document.createElement('small');
-     link.href='lessons/videos.html';
+     link.href=document.querySelector('a[href$="lessons/videos.html"]')?.href||'lessons/videos.html';
      link.textContent='Деталь «Вилка» в КОМПАС-3D';
      caption.textContent='Видео · 7–8 классы';
      link.append(caption);suggested.append(link);
@@ -248,7 +248,7 @@
    try{
      const n=Number(localStorage.getItem('stranger-page'));
      if(Number.isInteger(n)&&n>=2&&n<35){
-       a.href='comics/white-v5/index.html#'+n;
+       a.hash=String(n);
        a.querySelector('b').textContent='Продолжить';
        $('#featured-size').textContent='Стр. '+n+' из 35';
      }

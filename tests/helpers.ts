@@ -29,9 +29,9 @@ export function pdf(text = 'Materials for class 7') {
     src + xref + 'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n' + src.length + '\n%%EOF\n',
   )
 }
-export async function setup(t: TestContext) {
+export async function setup(t: TestContext, browser = false) {
   assert.match(process.env.PGDATABASE ?? '', /_test$/, 'Нужна отдельная БД *_test')
-  assert.match(process.env.PGHOST ?? '', /^(127\.0\.0\.1|localhost|\/)/, 'Только локальная БД')
+  assert.match(process.env.PGHOST ?? '', /^(127\.0\.0\.1$|localhost$|\/)/, 'Только локальная БД')
   const storage = await mkdtemp(join(tmpdir(), 'byte-'))
   const schema = 'test_' + randomUUID().replaceAll('-', '')
   const root = connect()
@@ -42,7 +42,7 @@ export async function setup(t: TestContext) {
     ...settings(),
     storage,
     log: false,
-    secure: true,
+    secure: !browser,
     theme: 'byte-znaniy',
     legacy: undefined,
   }
@@ -91,6 +91,7 @@ export async function setup(t: TestContext) {
     request,
     login,
     restart,
+    listen: () => app.listen({ host: '127.0.0.1', port: 0 }),
     get db() {
       return db
     },

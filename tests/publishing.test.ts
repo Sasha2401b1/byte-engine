@@ -60,7 +60,9 @@ test('PDF, черновик, публикация, дубли, темы, нов�
   await request(endpoint, 'PUT', live, headers, 409)
   const home = (await request('/index.html')).body
   assert.ok(home.includes('&lt;script&gt; &amp; Урок') && home.includes('data-id="' + id + '"'))
-  assert.ok((await request(url + '?download=1')).headers['content-disposition'].startsWith('attachment'))
+  assert.ok(
+    (await request(url + '?download=1')).headers['content-disposition']?.startsWith('attachment'),
+  )
   await restart('minimal')
   assert.ok((await request('/')).body.includes('Простой каталог'))
   assert.ok((await request('/')).body.includes(id))

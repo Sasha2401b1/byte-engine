@@ -33,7 +33,7 @@ export async function build(config = settings(), db = connect()) {
       .header('X-Frame-Options', 'SAMEORIGIN')
       .header(
         'Content-Security-Policy',
-        "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'; object-src 'none'",
+        "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'; object-src 'none'",
       )
   })
   app.addHook('onResponse', async (req, res) =>
@@ -66,19 +66,6 @@ export async function build(config = settings(), db = connect()) {
   await app.register(serve, { root: resolve(admin.root, 'public'), prefix: '/panel/' })
   if (existsSync(resolve(views.root, 'public')))
     await app.register(serve, { root: resolve(views.root, 'public'), prefix: '/', decorateReply: false })
-  if (config.legacy) {
-    for (const name of ['videos.css', 'kompas-vilka.jpg', 'comics.js'])
-      app.get('/assets/' + name, (_, reply) => reply.sendFile('assets/' + name, config.legacy!))
-    for (const dir of ['collection', 'lessons', 'media', 'comics']) {
-      await app.register(serve, {
-        root: resolve(config.legacy, dir),
-        prefix: '/' + dir + '/',
-        decorateReply: false,
-        allowedPath: (path) =>
-          /\.(?:html|css|js|json|svg|jpe?g|png|webp|woff2?|bin|mp4|webm|vtt|ico)$/i.test(path),
-      })
-    }
-  }
   const modules: Module[] = [new Auth(), new Publishing(), new Comics()]
   for (const mod of modules) await mod.register(app, services)
   return app

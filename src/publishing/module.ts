@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply } from 'fastify'
 import { createReadStream, existsSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { registerLegacy } from './legacy.ts'
 import { join } from 'node:path'
 import { z } from 'zod'
 import type { Module, Services } from '../core/module.ts'
@@ -44,12 +44,7 @@ export class Publishing implements Module {
       return pdf(reply, id, 'preview')
     })
     const legacy = config.legacy
-    let original = ''
-    if (legacy) {
-      const html = await readFile(join(legacy, 'index.html'), 'utf8')
-      original = html.slice(html.indexOf('<article class="card '), html.lastIndexOf('</article>') + 10)
-      if (!original.startsWith('<article')) throw Error('Неизвестный формат старого каталога')
-    }
+    const original = legacy ? await registerLegacy(app, legacy) : ''
     for (const url of ['/', '/index.html'])
       app.get(url, async (_, reply) => {
         const cards = await catalog.list(true)
