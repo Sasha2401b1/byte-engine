@@ -1,6 +1,6 @@
 {
   "name": "byte-engine",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -29,6 +29,7 @@
     "otpauth": "9.6.0",
     "pg": "8.23.1",
     "qrcode-generator": "2.0.4",
+    "saxes": "6.0.0",
     "sharp": "0.35.6",
     "undici": "7.30.5",
     "yauzl": "3.4.0",
