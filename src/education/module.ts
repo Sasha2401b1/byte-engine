@@ -1,3 +1,4 @@
+import { privateFiles } from './private.ts'
 import { printPlan } from './print.ts'
 import { readFile } from 'node:fs/promises'
 import type { FastifyInstance } from 'fastify'
@@ -16,7 +17,19 @@ import { readTables, csv, xlsx } from './files.ts'
 import { importPlan } from './import.ts'
 
 export class Education implements Module {
-  async register(app: FastifyInstance, { db, config }: Services) {
+  async register(app: FastifyInstance, services: Services) {
+    const { db, config } = services
+    privateFiles(app, services)
+    app.get('/cabinet/identity', async (req) => ({ account: req.actor!.id, csrf: req.pageCsrf }))
+    for (const [url, file] of [
+      ['', 'offline.html'],
+      ['worker.js', 'worker.js'],
+      ['local.js', 'local.js'],
+    ]) {
+      app.get('/cabinet/offline/' + url, async (_, res) =>
+        res.type(url ? 'text/javascript' : 'text/html').send(await readFile('themes/education/' + file)),
+      )
+    }
     app.get('/login/style.css', async (_, res) =>
       res.type('text/css').send(await readFile('themes/admin/public/panel.css')),
     )
@@ -35,6 +48,7 @@ export class Education implements Module {
         await ejs.renderFile('themes/education/cabinet.ejs', {
           ...data,
           csrf: req.pageCsrf,
+          account: req.actor!.id,
           base: owner(req.actor) ? config.base : '',
         }),
       )

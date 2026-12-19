@@ -232,3 +232,44 @@ test('Печать параллелей А4 и проверка текста м�
   )
   assert.match(html.body, /01.09.2026/)
 })
+test('Закрытый PDF доступен только после открытия урока и отзывается без публикации', async (t) => {
+  const { ctx, admin, editor, a, b } = await group(t)
+  const upload = (user: typeof admin, status = 200) =>
+    ctx.request(
+      '/cabinet/attachment?load=1&label=lesson.pdf',
+      'POST',
+      pdf(),
+      { ...user, 'content-type': 'application/pdf' },
+      status,
+    )
+  await upload(a, 403)
+  await upload(editor, 403)
+  const { id } = (await upload(admin)).json()
+  const url = '/cabinet/attachment/' + id
+  const get = (user: typeof a, status = 200) => ctx.request(url, 'GET', undefined, user, status)
+  await get(a, 403)
+  const save = (load: number, rev: number, open: boolean, status = 200) =>
+    ctx.request(
+      '/cabinet/plan',
+      'POST',
+      { op: 'save', load, rev, rows: [{ number: 1, title: 'Опыт', hours: 1, files: [id], open }] },
+      admin,
+      status,
+    )
+  await save(2, 0, true, 409)
+  await save(1, 0, false)
+  await get(a, 403)
+  await save(1, 1, true)
+  assert.ok((await ctx.request('/cabinet?load=1', 'GET', undefined, a)).body.includes(url))
+  const file = await get(a)
+  assert.deepEqual(file.rawPayload, pdf())
+  assert.match(file.headers['cache-control'] as string, /no-store/)
+  await get(b, 403)
+  await get(editor, 403)
+  await ctx.request(url, 'GET', undefined, {}, 401)
+  assert.equal((await ctx.db.query('SELECT FROM files')).rowCount, 0)
+  await save(1, 2, false)
+  await get(a, 403)
+  await ctx.request('/cabinet/revoke-file', 'POST', { key: id, load: 1 }, admin)
+  await get(admin, 403)
+})

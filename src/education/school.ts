@@ -336,12 +336,13 @@ export async function dashboard(c: PoolClient, a: Actor, selected?: number) {
         ? []
         : l.lessons
             .filter((x: any) => x.open)
-            .map(({ number, title, date, homework, materials, type }: any) => ({
+            .map(({ number, title, date, homework, materials, files, type }: any) => ({
               number,
               title,
               date,
               homework,
               materials,
+              files: files ?? [],
               type,
             }))
     l.slots = slots.filter((s) => s.load === l.id)
@@ -373,6 +374,14 @@ export async function dashboard(c: PoolClient, a: Actor, selected?: number) {
     `SELECT m.id,m.title,k.name kind FROM materials m JOIN material_types k ON k.id=m.kind WHERE m.status='published' AND m.site_id=1 AND m.id=ANY($1)`,
     ids,
   )
+  const attachments = current
+    ? await rows(
+        'SELECT id,label FROM school_files WHERE load=$1 AND ($2 OR id=ANY($3)) ORDER BY stamp',
+        current.id,
+        teacher,
+        current.lessons.flatMap((x: any) => x.files ?? []),
+      )
+    : []
   const favorites = await rows(
     "SELECT m.id,m.title FROM school_favorites f JOIN materials m ON m.id=f.material WHERE f.account=$1 AND m.status='published'",
     a.id,
@@ -415,5 +424,6 @@ export async function dashboard(c: PoolClient, a: Actor, selected?: number) {
     history,
     materials,
     favorites,
+    attachments,
   }
 }

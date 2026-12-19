@@ -66,6 +66,7 @@ const fmt=d=>d?d.split('-').reverse().join('.'):'Дата не назначен�
 <h3>№<%= x.number %> · <%= x.title %></h3>
 <% if(x.homework){ %><p>Домашнее задание · <%= x.homework %></p><% } %>
 <% for(const m of x.materials.map(link).filter(Boolean)){ %><p><a href="/collection/<%= m.id %>.html"><%= m.kind %> · <%= m.title %></a> <button data-star="<%= m.id %>">В избранное</button></p><% } %>
+<% for(const f of attachments.filter(f=>x.files?.includes(f.id))){ %><p><a href="/cabinet/attachment/<%= f.id %>">Закрытый PDF · <%= f.label %></a></p><% } %>
 <% if(teacher){ %><p><%= x.section %> · <%= x.hours %> ч · <%= x.actual?'Проведён '+fmt(x.actual):'Нет фактической даты' %></p><p><%= x.note %></p>
 <% if(base){ %><p><a href="<%= base %>/studio#ktp=<%= encodeURIComponent(x.title) %>&amp;subject=<%= l.subject %>&amp;grade=<%= l.grade %>&amp;lesson=<%= x.number %>">Создать комикс к уроку</a></p><% } %>
 <% if(!x.materials.some(link)){ %><p>Нет опубликованных материалов</p><% } %>

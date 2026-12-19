@@ -1,6 +1,6 @@
 'use strict'
 const $ = (id) => document.getElementById(id)
-const csrf = document.querySelector('[name=csrf]').content
+let csrf = document.querySelector('[name=csrf]').content
 const message = (text) => ($('message').textContent = text)
 const values = (form) => Object.fromEntries(new FormData(form))
 const element = (tag, text) => {
@@ -24,7 +24,8 @@ async function post(path, data, raw = false) {
       method: 'POST',
       headers: {
         'x-csrf-token': csrf,
-        'content-type': raw ? 'application/octet-stream' : 'application/json',
+        'content-type':
+          raw === 'pdf' ? 'application/pdf' : raw ? 'application/octet-stream' : 'application/json',
       },
       body: raw ? data : JSON.stringify(data),
     })
@@ -230,11 +231,56 @@ if ($('plan')) {
         ),
       )
     }
+    const documents = JSON.parse($('privateFiles').dataset.items)
+    function renderFiles(ids) {
+      $('privateFiles').replaceChildren()
+      for (const doc of documents) {
+        const row = element('div', '')
+        row.className = 'actions'
+        const label = element('label', doc.label)
+        const box = document.createElement('input')
+        box.type = 'checkbox'
+        box.name = 'files'
+        box.value = doc.id
+        box.checked = ids.includes(doc.id)
+        label.prepend(box)
+        const link = element('a', 'Скачать')
+        link.href = '/cabinet/attachment/' + doc.id
+        row.append(
+          label,
+          link,
+          button('Удалить из плана', async () => {
+            if (!confirm('Удалить PDF без восстановления из всех уроков и версий?')) return
+            await post('/cabinet/revoke-file', { key: doc.id, load })
+            documents.splice(documents.indexOf(doc), 1)
+            row.remove()
+            store()
+          }),
+        )
+        $('privateFiles').append(row)
+      }
+    }
+    renderFiles([])
+    $('privateUpload').onchange = async (e) => {
+      const file = e.target.files[0]
+      if (!file) return
+      if (file.size > 10485760) return message('Файл больше 10 МБ')
+      const doc = await post(
+        '/cabinet/attachment?' + new URLSearchParams({ load, label: file.name.slice(0, 150) }),
+        file,
+        'pdf',
+      )
+      documents.push(doc)
+      renderFiles([...new FormData(form).getAll('files'), doc.id])
+      e.target.value = ''
+      store()
+    }
     const data = () => ({
       ...values(form),
       open: field('open').checked,
       fixed: field('fixed').checked,
       materials: attached,
+      files: new FormData(form).getAll('files'),
     })
     function store() {
       try {
@@ -253,11 +299,12 @@ if ($('plan')) {
       editing = number
       for (const [k, v] of Object.entries(row)) {
         const input = field(k)
-        if (input) {
+        if (input && k !== 'files') {
           if (input.type === 'checkbox') input.checked = v
           else input.value = v
         }
       }
+      renderFiles(row.files || [])
       attached = [...(row.materials || [])]
       render()
       $('delete').hidden = !editing

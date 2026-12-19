@@ -1,10 +1,17 @@
 <% const locked=l.state==='archive'||l.archived %>
-<section class="surface" id="plan" data-load="<%= l.id %>" data-rev="<%= l.rev %>" data-rows="<%= JSON.stringify(l.lessons) %>" data-links="<%= JSON.stringify(materials) %>">
+<section class="surface" id="plan" data-account="<%= account %>" data-title="<%= title(l) %>" data-slots="<%= JSON.stringify(l.slots) %>" data-load="<%= l.id %>" data-rev="<%= l.rev %>" data-rows="<%= JSON.stringify(l.lessons) %>" data-links="<%= JSON.stringify(materials) %>">
 <details><summary>Мои ученики · <%= students.length %></summary><p><%= students.map(s=>s.login).join(', ') %></p></details>
 <h3>Календарно-тематический план</h3>
 <p>Версия <%= l.rev %> · <%= l.lessons.reduce((n,x)=>n+x.hours,0) %> из <%= l.hours %> ч</p>
 <div class="actions"><a href="/cabinet/export?load=<%= l.id %>&format=csv">CSV</a><a href="/cabinet/export?load=<%= l.id %>&format=xlsx">XLSX</a>
 <% if(l.state!=='archive'){ %><button id="archive" data-state="<%= !l.archived %>"><%= l.archived?'Восстановить':'В архив' %></button><% } %></div>
+<% if(!locked){ %>
+<script defer src="/cabinet/offline/local.js"></script>
+<details><summary>Работа без сети</summary>
+<p>На личном устройстве можно сохранить зашифрованную копию последней серверной версии. Нужен отдельный пароль от 12 символов. Восстановить его нельзя. Списки учеников и сами файлы не сохраняются.</p>
+<form id="prepare" method="post"><label>Пароль копии<input id="localPassword" type="password" required minlength="12" autocomplete="new-password"></label>
+<label>Повторите пароль<input id="confirmPassword" type="password" required minlength="12" autocomplete="new-password"></label>
+<button>Подготовить копию</button></form><a href="/cabinet/offline/">Открыть сохранённые планы</a></details><% } %>
 <details><summary>Печать А4 и PDF</summary>
 <form id="printPlan">
 <label class="wide">ФИО преподавателя для печати<input name="teacher" maxlength="150"></label>
@@ -58,6 +65,10 @@
 <label><input name="fixed" type="checkbox"> Закрепить дату</label>
 <label class="wide">Домашнее задание<textarea name="homework"></textarea></label>
 <label class="wide">Примечание преподавателя<textarea name="note"></textarea></label>
+<div class="wide"><b>Закрытые PDF класса</b>
+<p>Выберите документы и сохраните урок. Ученики получат их только после открытия урока.</p>
+<div id="privateFiles" data-items="<%= JSON.stringify(attachments) %>"></div>
+<label>Загрузить PDF до 10 МБ<input type="file" id="privateUpload" accept=".pdf,application/pdf"></label></div>
 <div class="wide"><b>Материалы</b><div id="attached"></div></div>
 <label>Название или тип материала<input type="search" id="query"></label><button type="button" id="search">Найти материалы</button><div class="wide" id="results"></div>
 <label><input name="open" type="checkbox"> Открыть урок, материалы и задание ученикам</label>

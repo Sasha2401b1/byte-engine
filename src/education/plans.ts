@@ -22,6 +22,7 @@ export const lesson = z.object({
   actual: date,
   fixed: z.boolean().default(false),
   open: z.boolean().default(false),
+  files: z.array(z.uuid()).max(20).default([]),
   materials: z.array(idSchema).max(30).default([]),
 })
 export type Lesson = z.infer<typeof lesson>
@@ -86,6 +87,16 @@ export async function version(
     ).rowCount
   )
     throw new Problem(409, 'Один из материалов снят с публикации. Снимите привязку')
+  const previousFiles = new Set(l.lessons.flatMap((x: Lesson) => x.files ?? []))
+  const files = [...new Set(rows.flatMap((r) => r.files ?? []))].filter((k) => !previousFiles.has(k))
+  if (files.length) {
+    const found = await c.query('SELECT FROM school_files WHERE load=$1 AND id=ANY($2) FOR SHARE', [
+      l.id,
+      files,
+    ])
+    if (found.rowCount !== files.length)
+      throw new Problem(409, 'Закрытый файл удалён или принадлежит другому плану')
+  }
   const data = JSON.stringify(rows)
   if (Buffer.byteLength(data) > 1500000) throw new Problem(413, 'Уменьшите объём плана')
   if (!programme)
@@ -150,9 +161,9 @@ export async function change(c: PoolClient, a: Actor, input: unknown) {
     const latest = plan.parse(l.lessons)
     const { rows, conflicts } = reconcile(base, d.rows, latest, d.seen === l.rev ? d.chosen : {})
     if (conflicts.length) return { conflicts, seen: l.rev }
-    if (isDeepStrictEqual(rows, latest)) return { ok: true, rev: l.rev }
+    if (isDeepStrictEqual(rows, latest)) return { ok: true, rev: l.rev, rows: latest }
     await version(c, a, l, plan.parse(rows), d.rev === l.rev ? 'Правка' : 'Объединение правок')
-    return { ok: true, rev: l.rev + 1 }
+    return { ok: true, rev: l.rev + 1, rows }
   }
   checkRevision(l, d.rev)
   if (l.archived && d.op !== 'archive') throw new Problem(409, 'Сначала восстановите план из архива')
@@ -248,7 +259,9 @@ export async function change(c: PoolClient, a: Actor, input: unknown) {
         c,
         a,
         l,
-        plan.parse(src.lessons).map((x) => ({ ...x, open: false, date: '', actual: '', fixed: false })),
+        plan
+          .parse(src.lessons)
+          .map((x) => ({ ...x, files: [], open: false, date: '', actual: '', fixed: false })),
         'Копия',
         src.programme,
       )
