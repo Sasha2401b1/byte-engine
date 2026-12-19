@@ -50,7 +50,7 @@ export async function printPlan(db: Pool, a: Actor, input: unknown) {
   if (d.format === 'html') return html
   return renderPDF(html)
 }
-export async function renderPDF(html:string){
+export async function renderPDF(html: string) {
   if (busy) throw new Problem(429, 'Формируется другой PDF. Повторите через минуту')
   busy = true
   try {

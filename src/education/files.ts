@@ -225,7 +225,7 @@ export function csv(rows: Lesson[]) {
 export function xlsx(rows: Lesson[]) {
   return sheet([labels, ...rows.map((x) => keys.map((k) => String(x[k])))])
 }
-export function sheet(matrix:string[][],name="КТП"){
+export function sheet(matrix: string[][], name = 'КТП') {
   const zip = new ZipFile(),
     out = buffer(zip.outputStream)
   const ns = 'http://schemas.openxmlformats.org/'
