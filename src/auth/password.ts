@@ -4,6 +4,7 @@ import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import type { Pool } from 'pg'
 import { z } from 'zod'
 export const credentials = z.object({
+  code: z.string().max(32).optional(),
   login: z.string().trim().min(1).max(64),
   password: z.string().min(1).max(256),
 })

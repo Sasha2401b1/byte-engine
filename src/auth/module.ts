@@ -4,6 +4,12 @@ import { Problem } from '../core/config.ts'
 import { transaction } from '../core/database.ts'
 import { credentials, matches } from './password.ts'
 import { actor, allowed, digest, event, owner, requireRight, token } from './access.ts'
+import { verify } from '../users/factor.ts'
+declare module 'fastify' {
+  interface FastifyRequest {
+    sessionDigest?: string
+  }
+}
 const ttl = 8 * 3600
 const publishing = [
   '/materials',
@@ -45,7 +51,8 @@ export class Auth implements Module {
       if (path.startsWith('/static/')) return
       const login = ['/login', '/register', '/recover'].includes(path)
       if (!login) {
-        req.actor = await actor(db, digest(current(req)))
+        req.sessionDigest = digest(current(req))
+        req.actor = await actor(db, req.sessionDigest)
         if (!req.actor) {
           if (!path) return reply.redirect(base + '/login')
           throw new Problem(401, 'Войдите в панель заново')
@@ -63,7 +70,15 @@ export class Auth implements Module {
     app.get(base + '/login', async (_, reply) => {
       const nonce = token()
       reply.setCookie(challenge, nonce, options)
-      return reply.type('text/html').send(await admin.render('login', { csrf: nonce }))
+      return reply
+        .type('text/html')
+        .send(
+          await admin.render('login', {
+            csrf: nonce,
+            registration: (await db.query('SELECT registration FROM sites WHERE id=1')).rows[0]
+              .registration,
+          }),
+        )
     })
     app.post(
       base + '/login',
@@ -77,7 +92,7 @@ export class Auth implements Module {
           if (
             !(await matches(input.password, user?.password_hash)) ||
             user.status !== 'active' ||
-            user.secret
+            !(await verify(c, user, input.code))
           ) {
             await event(c, user?.id ?? null, 'Отказ во входе')
             return false
@@ -93,7 +108,7 @@ export class Auth implements Module {
           await event(c, user.id, 'Вход')
           return true
         })
-        if (!ok) throw new Problem(401, 'Проверьте логин, пароль и статус записи')
+        if (!ok) throw new Problem(401, 'Проверьте логин, пароль, код и статус записи')
         reply.clearCookie(challenge, options).setCookie(session, key, options)
         return { ok: true }
       },
@@ -105,7 +120,9 @@ export class Auth implements Module {
       return { ok: true }
     })
     app.get(base, async (req, reply) =>
-      reply.type('text/html').send(await admin.render('panel', { csrf: csrf(req) })),
+      reply
+        .type('text/html')
+        .send(await admin.render('panel', { csrf: csrf(req), publish: allowed(req.actor, 'publish') })),
     )
   }
 }

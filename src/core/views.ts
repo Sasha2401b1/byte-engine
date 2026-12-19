@@ -1,7 +1,7 @@
 import type { Card } from '../publishing/model.ts'
 type Templates = {
-  login: { csrf: string }
-  panel: { csrf: string }
+  login: { csrf: string; registration: boolean }
+  panel: { csrf: string; publish: boolean }
   catalog: { cards: Card[]; original: string; legacy: boolean }
   comic: {
     id: string

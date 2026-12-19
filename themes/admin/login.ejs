@@ -1,10 +1,17 @@
 <%- include('head') %>
 <body class="entrance">
 <main class="surface login"><%- include('brand') %>
-<h1>Вход в редакцию</h1>
+<h1>Вход</h1>
 <form id="login">
 <label>Логин<input name="login" required autocomplete="username" maxlength="64" autofocus></label>
 <label>Пароль<input name="password" type="password" required autocomplete="current-password" maxlength="256"></label>
-<p id="message" role="status"></p><button class="primary">Войти</button>
+<label>Код, если включена двухфакторная защита<input name="code" maxlength="32" autocomplete="one-time-code"></label><button class="primary">Войти</button>
 </form>
+<p id="message" role="status"></p>
+<% if(registration){ %><details id="signup"><summary>Регистрация ученика</summary>
+<form id="register"><label>Логин<input name="login" required pattern="[A-Za-z0-9_.\-]{3,64}"></label>
+<label>Имя<input name="name"></label><label>Фамилия<input name="surname"></label><label>Класс с буквой<input name="group"></label>
+<label>Пароль от 12 символов<input type="password" autocomplete="new-password" name="password" required minlength="12"></label><button>Подать заявку</button></form></details><% } %>
+<form id="recover" hidden><label>Новый пароль от 12 символов<input type="password" autocomplete="new-password" name="password" required minlength="12"></label>
+<label>Код, если включена защита<input name="code"></label><button>Установить пароль</button></form>
 <a href="/">← В каталог</a></main></body></html>
