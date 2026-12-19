@@ -1,3 +1,5 @@
+import { driveRoutes } from './drive.ts'
+import { randomUUID } from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
 import type { Module, Services } from '../core/module.ts'
 import { owner } from '../auth/access.ts'
@@ -9,6 +11,7 @@ import { z } from 'zod'
 import { Catalog } from '../publishing/repository.ts'
 import { Files } from '../publishing/files.ts'
 import { input } from '../publishing/model.ts'
+import { generate, models, preview, prefs } from './provider.ts'
 const rev = z.int().positive()
 export class Studio implements Module {
   async register(app: FastifyInstance, { db, config, admin }: Services) {
@@ -25,6 +28,39 @@ export class Studio implements Module {
     })
     app.get(prefix, async (req, reply) =>
       reply.type('text/html').send(await admin.render('studio', { csrf: req.studioCsrf! })),
+    )
+    driveRoutes(app, prefix, queue, store)
+    queue.handlers.chat = queue.handlers.image = generate
+    app.get(prefix + '/models', () => models())
+    app.post(prefix + '/prefs', async (req) => {
+      const settings = prefs.parse(req.body)
+      await db.query(
+        'INSERT INTO studio_preferences(owner_id,prefs) VALUES($1,$2) ON CONFLICT(owner_id) DO UPDATE SET prefs=excluded.prefs',
+        [req.actor!.id, settings],
+      )
+      return settings
+    })
+    app.post(prefix + '/context', async (req) => {
+      const t = request.parse(req.body)
+      const row = (
+        await db.query('SELECT body FROM studio_projects WHERE id=$1 AND owner_id=$2 AND rev=$3', [
+          t.project,
+          req.actor!.id,
+          t.rev,
+        ])
+      ).rows[0]
+      if (!row) throw new Problem(409, 'Конфликт версий')
+      return preview(store(req.actor!.id), project.parse(row.body), t)
+    })
+    app.get(
+      prefix + '/expenses/:id',
+      async (req) =>
+        (
+          await db.query(
+            "SELECT coalesce(sum(reserved) FILTER(WHERE project=$2),0) issue,coalesce(sum(reserved) FILTER(WHERE created>=date_trunc('month',now())),0) AS month FROM studio_jobs WHERE owner_id=$1 AND status NOT IN ('failed','cancelled')",
+            [req.actor!.id, id(req.params)],
+          )
+        ).rows[0],
     )
     app.get(prefix + '/list', async (req) => {
       const owner = req.actor!.id
@@ -101,7 +137,25 @@ export class Studio implements Module {
             body,
           ])
       if (!result.rowCount) throw new Problem(409, 'Конфликт версий')
+      if (
+        id &&
+        body.scope !== 'general' &&
+        (await db.query('SELECT 1 FROM studio_projects WHERE id=$1 AND sync', [id])).rowCount
+      )
+        await queue.enqueue(
+          who,
+          request.parse({ id: randomUUID(), project: id, rev: result.rows[0].rev, kind: 'sync' }),
+        )
       return result.rows[0]
+    })
+    app.post(prefix + '/sync/:id', async (req) => {
+      const sync = z.boolean().parse(req.body)
+      await db.query('UPDATE studio_projects SET sync=$3 WHERE id=$1 AND owner_id=$2', [
+        id(req.params),
+        req.actor!.id,
+        sync,
+      ])
+      return { sync }
     })
     app.addContentTypeParser(
       'application/octet-stream',
@@ -163,22 +217,20 @@ export class Studio implements Module {
         ? (await catalog.list(false)).find((c) => c.id === row.material)
         : undefined
       if (old?.trashed) throw new Problem(409, 'Сначала восстановите карточку')
-      const data = input
-        .strip()
-        .parse({
-          title: p.name,
-          description: p.topic.slice(0, 1000),
-          subject: p.subject,
-          grade: p.grade,
-          kind: 'c',
-          language: 'ru',
-          ...old,
-          attachments: undefined,
-          lesson: old?.lesson ?? '',
-          date: old?.date ?? '',
-          fileId: row.result.fileId,
-          status: 'published',
-        })
+      const data = input.strip().parse({
+        title: p.name,
+        description: p.topic.slice(0, 1000),
+        subject: p.subject,
+        grade: p.grade,
+        kind: 'c',
+        language: 'ru',
+        ...old,
+        attachments: undefined,
+        lesson: old?.lesson ?? '',
+        date: old?.date ?? '',
+        fileId: row.result.fileId,
+        status: 'published',
+      })
       return catalog.save(data, row.material ?? undefined, async (tx, key) => {
         const changed = await tx.query(
           'UPDATE studio_projects SET material=$2,published_rev=rev WHERE id=$1 AND rev=$3 AND published_rev IS NOT DISTINCT FROM $4',

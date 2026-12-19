@@ -161,7 +161,15 @@ export class Storage {
     } catch {
       throw new Problem(400, 'Выберите статичное изображение PNG, WebP или JPEG до 16 Мп')
     }
-    if (!data.equals(png)) await this.put(data, 'application/octet-stream')
-    return this.put(png)
+    const image = await this.put(png)
+    if (!data.equals(png)) {
+      const original = await this.put(data, 'application/octet-stream')
+      await this.db.query('INSERT INTO studio_originals VALUES($1,$2,$3) ON CONFLICT DO NOTHING', [
+        this.owner,
+        image,
+        original,
+      ])
+    }
+    return image
   }
 }

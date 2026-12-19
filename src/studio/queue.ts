@@ -21,6 +21,7 @@ export const request = z.object({
   quality: z.enum(['low', 'medium', 'high']).default('medium'),
   size: z.enum(['1024x1024', '1536x1024', '1024x1536']).default('1536x1024'),
   reserve: z.number().min(0).max(10000).default(0),
+  signature: z.string().length(64).optional(),
   manifest: z
     .string()
     .regex(/^[\w-]+$/)
@@ -69,7 +70,7 @@ export class Queue {
           .rows[0]?.prefs
         const totals = (
           await tx.query(
-            "SELECT coalesce(sum(reserved) FILTER(WHERE project=$2),0) issue,coalesce(sum(reserved) FILTER(WHERE created>=date_trunc('month',now())),0) month FROM studio_jobs WHERE owner_id=$1 AND status NOT IN ('cancelled','failed')",
+            "SELECT coalesce(sum(reserved) FILTER(WHERE project=$2),0) issue,coalesce(sum(reserved) FILTER(WHERE created>=date_trunc('month',now())),0) AS month FROM studio_jobs WHERE owner_id=$1 AND status NOT IN ('cancelled','failed')",
             [owner, t.project],
           )
         ).rows[0]
@@ -142,7 +143,13 @@ export class Queue {
       this.running = false
     }
   }
-  start() {
+  async start() {
+    // Один процесс приложения на стенде. Незавершённые платные запросы не переотправляем.
+    if ((await this.db.query("SELECT to_regclass('studio_jobs') jobs")).rows[0].jobs)
+      await this.db.query(
+        "UPDATE studio_jobs SET status=CASE WHEN kind IN ('chat','image','restore') THEN 'unknown' ELSE 'queued' END WHERE status='running'",
+      )
+
     this.timer = setInterval(() => this.tick().catch(() => {}), 500)
     this.timer.unref()
   }
