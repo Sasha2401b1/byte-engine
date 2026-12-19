@@ -1,3 +1,4 @@
+import { Education } from '../education/module.ts'
 import { Studio } from '../studio/module.ts'
 import { Statistics } from '../statistics/module.ts'
 import { Users } from '../users/module.ts'
@@ -74,6 +75,7 @@ export async function build(config = settings(), db = connect()) {
     await app.register(serve, { root: resolve(views.root, 'public'), prefix: '/', decorateReply: false })
   uploads(app, config.storage)
   const modules: Module[] = [new Users(), new Publishing(), new Comics(), new Studio()]
+  if (config.education) modules.push(new Education())
   for (const mod of modules) await mod.register(app, services)
   return app
 }

@@ -28,7 +28,7 @@ export class Studio implements Module {
         throw new Problem(403, 'Только владелец')
     })
     app.get(prefix, async (req, reply) =>
-      reply.type('text/html').send(await admin.render('studio', { csrf: req.studioCsrf! })),
+      reply.type('text/html').send(await admin.render('studio', { csrf: req.pageCsrf! })),
     )
     networkRoutes(app, prefix, queue, async (csrf) => admin.render('network', { csrf }))
     driveRoutes(app, prefix, queue, store)

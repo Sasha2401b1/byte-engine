@@ -6,6 +6,7 @@ export function settings() {
     throw Error('Хранилище должно быть за пределами проекта')
   return {
     storage,
+    education: process.env.BYTE_EDUCATION !== '0',
     base: z
       .string()
       .regex(/^\/[a-z][a-z0-9_-]{2,47}$/)
@@ -13,6 +14,8 @@ export function settings() {
         (s) =>
           ![
             '/admin',
+            '/login',
+            '/cabinet',
             '/panel',
             '/assets',
             '/collection',

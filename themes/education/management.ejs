@@ -1,0 +1,45 @@
+<% const {years,rooms,periods,people,roster,subjects}=management
+const teachers=people.filter(p=>p.role==='Teacher')
+const roomName=r=>r.name+' · '+r.grade+r.letter %>
+<details class="surface"><summary>Управление обучением</summary>
+<p>Учётные записи и роли назначаются в <a href="<%= base %>">панели владельца</a>.</p>
+<h3>Учебные годы</h3>
+<% for(const y of years){ %>
+<form data-op="state"><b><%= y.name %> · <%= y.starts %> — <%= y.ends %> · <%= {active:'Активный',archive:'В архиве',draft:'Неактивный'}[y.state] %></b>
+<input type="hidden" name="year" value="<%= y.id %>">
+<% if(y.state!=='active'){ %><button name="state" value="active">Сделать активным</button><% } else { %><button name="state" value="archive">В архив</button><% } %></form>
+<% for(const p of periods.filter(p=>p.year===y.id)){ %><p><%= p.name %> · <%= p.starts %> — <%= p.ends %> <%= p.closed?'· без занятий':'' %></p><% } } %>
+<details><summary>Новый год</summary><form data-op="year">
+<label>Название<input name="name" required placeholder="2026–2027"></label><label>Начало<input type="date" name="starts" required></label><label>Конец<input type="date" name="ends" required></label>
+<label>Учебных дней<select name="days"><option>5</option><option>6</option></select></label>
+<label>Часовой пояс<input name="zone" required value="Europe/Moscow"></label><button>Добавить год</button></form></details>
+<% for(const op of ['period','room']){ %>
+<details><summary><%= op==='room'?'Новый класс':'Период, каникулы или праздник' %></summary>
+<form data-op="<%= op %>"><label>Учебный год<select name="year" required><% for(const y of years.filter(y=>y.state!=='archive')){ %><option value="<%= y.id %>"><%= y.name %></option><% } %></select></label>
+<% if(op==='period'){ %>
+<label>Название<input name="name" required placeholder="I четверть"></label>
+<label>С<input type="date" name="starts" required></label><label>По<input type="date" name="ends" required></label>
+<label><input name="closed" type="checkbox"> Без занятий</label>
+<% }else{ %><label>Класс<input name="label" placeholder="7-А" required></label>
+<label>Классный руководитель<select name="mentor"><option value="">Не назначен</option><% for(const t of teachers){ %><option value="<%= t.id %>"><%= t.login %></option><% } %></select></label><% } %>
+<button>Добавить</button></form></details><% } %>
+<details><summary>Новый предмет</summary><form data-op="subject">
+<label>Код латиницей<input name="key" pattern="[a-z][a-z0-9_\-]{0,39}" required></label><label>Название<input name="name" required></label><button>Добавить</button></form></details>
+<% for(const op of ['assign','enrol']){ %>
+<details><summary><%= op==='assign'?'Нагрузка и подгруппы':'Зачисление, перевод и отчисление' %></summary>
+<form data-op="<%= op %>"><label>Класс<select name="room" required><% for(const r of rooms){ %><option value="<%= r.id %>"><%= roomName(r) %></option><% } %></select></label>
+<% if(op==='assign'){ %>
+<label>Предмет<select name="subject"><% for(const s of subjects){ %><option value="<%= s.id %>"><%= s.name %></option><% } %></select></label>
+<label>Преподаватель<select name="teacher"><% for(const t of teachers){ %><option value="<%= t.id %>"><%= t.login %></option><% } %></select></label>
+<label>Группа, если есть<input name="subgroup"></label><label>Часов в неделю<input type="number" min="1" name="weekly" required></label>
+<label>Часов в год<input type="number" min="1" name="hours" required></label><button>Назначить</button>
+<% }else{ %><label>Ученики<select multiple required name="students"><% for(const p of people.filter(p=>p.role==='Student')){ %><option value="<%= p.id %>"><%= p.login %></option><% } %></select></label>
+<label><input type="checkbox" name="remove"> Отчислить из выбранного класса</label><button>Применить</button><% } %>
+</form></details><% } %>
+<% for(const l of list.filter(l=>l.subgroup)){ %>
+<details><summary><%= title(l) %> · состав группы</summary><form data-op="members"><input type="hidden" name="load" value="<%= l.id %>">
+<% for(const p of roster.filter(p=>p.room===l.room&&!p.departed&&p.student)){ %><label><input type="checkbox" name="students" value="<%= p.student %>" <%= p.groups.includes(l.id)?'checked':'' %>><%= p.login %></label><% } %>
+<button>Обновить группу</button></form></details><% } %>
+<details><summary>История зачисления</summary>
+<% for(const p of roster){ %><p><%= roomName(rooms.find(r=>r.id===p.room)) %> · <%= p.login||'Удалён' %> · <%= p.joined.toLocaleDateString('ru') %> — <%= p.departed?.toLocaleDateString('ru')||'учится' %></p><% } %></details>
+</details>

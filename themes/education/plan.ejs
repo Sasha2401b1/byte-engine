@@ -1,0 +1,45 @@
+<% const locked=l.state==='archive'||l.archived %>
+<section class="surface" id="plan" data-load="<%= l.id %>" data-rev="<%= l.rev %>" data-rows="<%= JSON.stringify(l.lessons) %>" data-links="<%= JSON.stringify(materials) %>">
+<h3>Календарно-тематический план</h3>
+<p>Версия <%= l.rev %> · <%= l.lessons.reduce((n,x)=>n+x.hours,0) %> из <%= l.hours %> ч</p>
+<div class="actions"><a href="/cabinet/export?load=<%= l.id %>&format=csv">CSV</a><a href="/cabinet/export?load=<%= l.id %>&format=xlsx">XLSX</a><button id="print">Печать А4</button>
+<% if(l.state!=='archive'){ %><button id="archive" data-state="<%= !l.archived %>"><%= l.archived?'Восстановить':'В архив' %></button><% } %></div>
+<details><summary>История версий</summary>
+<% for(const h of history){ %><p>№<%= h.revision %> · <%= h.operation %> · <%= h.stamp.toLocaleString('ru',{timeZone:'Europe/Moscow'}) %> <% if(!locked&&h.revision!==l.rev){ %><button data-restore="<%= h.revision %>">Вернуть</button><% } %></p><% } %>
+<% if(!locked&&l.lessons.length){ %><button data-clear>Очистить с сохранением версии</button><% } %>
+</details>
+<details><summary>Расписание · <%= l.slots.length %> занятий в неделю с учётом чередования</summary>
+<% for(const s of l.slots){ %><p class="slot"><%= days[s.weekday] %> · №<%= s.period %> · <%= s.begins.slice(0,5) %>–<%= s.finishes.slice(0,5) %> <%= s.location %> <%= ['','· I неделя','· II неделя'][s.parity] %> <% if(!locked){ %><button data-unslot="<%= s.id %>">Убрать</button><% } %></p><% } %>
+<% if(!locked){ %><form data-plan="slot">
+<label>День<select name="weekday"><% for(let i=1;i<=l.days;i++){ %><option value="<%= i %>"><%= days[i] %></option><% } %></select></label>
+<label>Неделя<select name="parity"><option value="0">Каждая</option><option value="1">Первая</option><option value="2">Вторая</option></select></label>
+<label>№ урока<input type="number" min="1" name="period" required></label><label>Начало<input type="time" name="begins" required></label>
+<label>Конец<input type="time" name="finishes" required></label><label>Кабинет<input name="location"></label><button>Добавить</button></form>
+<form id="calendar"><label>Рассчитать с даты<input type="date" name="from" value="<%= l.starts %>" required></label><button>Показать расчёт</button></form>
+<% } %></details>
+<% if(!locked){ %>
+<% if(!l.lessons.length){ %><details><summary>Копирование без дат и публикации</summary>
+<form data-plan="copy"><label>Исходный план<select name="source" required><% for(const s of list.filter(s=>s.subject===l.subject&&s.lessons.length)){ %><option value="<%= s.id %>"><%= title(s) %></option><% } %></select></label><button>Копировать</button></form></details>
+<details><summary>Импорт КТП</summary>
+<label>CSV в UTF-8, XLSX или DOCX · до 2 МБ<input type="file" id="file" accept=".csv,.xlsx,.docx"></label>
+<div id="wizard" hidden><label>Лист или таблица<select id="sheet"></select></label><label>Первая строка уроков<input id="start" type="number" min="1"></label>
+<% for(const s of list.filter(s=>s.year===l.year&&s.subject===l.subject&&s.grade===l.grade&&s.teacher===l.teacher&&!s.lessons.length&&!s.archived)){ %>
+<section data-target="<%= s.id %>" data-label="<%= s.label %>" data-version="<%= s.rev %>"><label><input type="checkbox" <%= l.id===s.id?'checked disabled':'' %>><%= title(s) %></label><div class="grid"></div></section><% } %>
+<button id="preview">Проверить и показать</button></div></details><% } %>
+<div id="previewRows"></div>
+<details id="editor"><summary>Добавить или изменить урок</summary>
+<form id="lesson">
+<label>Номер<input type="number" min="1" name="number" required></label>
+<label>Часы<input type="number" min="1" name="hours" value="1" required></label>
+<label>Раздел<input name="section"></label><label>Тип занятия<input name="type" list="types"></label>
+<datalist id="types"><option>Практическая работа</option><option>Контрольная работа</option><option>Диагностика</option></datalist>
+<label class="wide">Тема<input name="title" required maxlength="500"></label>
+<label>План<input type="date" name="date"></label><label>Факт<input type="date" name="actual"></label>
+<label><input name="fixed" type="checkbox"> Закрепить дату</label>
+<label class="wide">Домашнее задание<textarea name="homework"></textarea></label>
+<label class="wide">Примечание преподавателя<textarea name="note"></textarea></label>
+<div class="wide"><b>Материалы</b><div id="attached"></div></div>
+<label>Название или тип материала<input type="search" id="query"></label><button type="button" id="search">Найти материалы</button><div class="wide" id="results"></div>
+<label><input name="open" type="checkbox"> Открыть урок, материалы и задание ученикам</label>
+<button class="primary">Сохранить урок</button><button type="button" id="reset">Новый урок</button><button type="button" id="delete" hidden>Удалить</button>
+</form></details><% } %></section>

@@ -27,7 +27,7 @@ export function openaiRoutes(
 ) {
   const db = queue.db
   app.get(prefix + '/openai', async (req, reply) =>
-    reply.type('text/html').send(await view(req.studioCsrf!)),
+    reply.type('text/html').send(await view(req.pageCsrf!)),
   )
   app.get(prefix + '/openai/config', async (req) => {
     const owner = req.actor!.id

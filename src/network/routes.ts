@@ -55,7 +55,7 @@ export function networkRoutes(
 ) {
   const db = queue.db,
     base = prefix + '/network'
-  app.get(base, async (req, reply) => reply.type('text/html').send(await view(req.studioCsrf!)))
+  app.get(base, async (req, reply) => reply.type('text/html').send(await view(req.pageCsrf!)))
   async function status(owner: number, id: Service) {
     const state = await configuration(db, owner, id)
     const list = profiles(id)
