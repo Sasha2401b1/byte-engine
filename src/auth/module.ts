@@ -70,6 +70,25 @@ export class Auth implements Module {
           throw new Problem(403, 'Обновите страницу для подтверждения запроса')
       }
     })
+    app.addHook('onResponse', async (req, res) => {
+      const route = req.routeOptions.url
+      if (
+        req.actor &&
+        route?.startsWith(base + '/') &&
+        publishing.includes(route.slice(base.length)) &&
+        ['POST', 'PUT'].includes(req.method)
+      ) {
+        try {
+          await event(
+            db,
+            req.actor.id,
+            'Редакция · ' + req.method + ' ' + route.slice(base.length) + ' · ' + res.statusCode,
+          )
+        } catch {
+          req.log.error('Не удалось записать событие редакции')
+        }
+      }
+    })
     siteState(app, services, session)
     app.get(base + '/login', async (_, reply) => {
       const nonce = token()

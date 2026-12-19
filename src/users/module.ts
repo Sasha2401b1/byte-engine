@@ -48,6 +48,7 @@ export class Users implements Module {
     app.get(base + '/account', async (req) => {
       const a = req.actor!,
         id = a.id
+      const { section } = z.object({ section: z.string().optional() }).parse(req.query)
       const me = (
         await db.query('SELECT login,secret IS NOT NULL AS enabled FROM accounts WHERE id=$1', [id])
       ).rows[0]
@@ -58,12 +59,13 @@ export class Users implements Module {
         )
       ).rows
       const site = owner(a) ? (await db.query('SELECT * FROM sites WHERE id=1')).rows[0] : undefined
-      const events = owner(a)
-        ? (await db.query('SELECT stamp,actor,action,target FROM events ORDER BY id DESC LIMIT 150'))
-            .rows
-        : undefined
+      const events =
+        owner(a) && section === 'events'
+          ? (await db.query('SELECT stamp,actor,action,target FROM events ORDER BY id DESC LIMIT 150'))
+              .rows
+          : undefined
       let users
-      if (allowed(a, 'users')) {
+      if (allowed(a, 'users') && ['users', 'rights'].includes(section ?? '')) {
         const rows = (
           await db.query(`SELECT id,login,status,created_at,last_login,payload,
  ARRAY(SELECT role FROM memberships WHERE account=id AND site=1) roles,
@@ -81,7 +83,16 @@ export class Users implements Module {
           }))
         await event(db, id, 'Просмотр пользователей')
       }
-      return { ...me, ...a, sessions, site, events, users, statistics: allowed(a, 'statistics') }
+      return {
+        ...me,
+        ...a,
+        sessions,
+        site,
+        events,
+        users,
+        manage: allowed(a, 'users'),
+        statistics: allowed(a, 'statistics'),
+      }
     })
     app.post<{ Params: { operation: string } }>(
       base + '/account/:operation',

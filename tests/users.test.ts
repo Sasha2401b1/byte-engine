@@ -52,7 +52,7 @@ test('Регистрация, подтверждение, права, отзыв
   await guest('register', student)
   await guest('login', student, 401)
   assert.ok(!(await db.query('SELECT payload FROM profiles')).rows[0].payload.includes(student.surname))
-  const { users } = (await request(base + '/account', 'GET', undefined, auth)).json()
+  const { users } = (await request(base + '/account?section=users', 'GET', undefined, auth)).json()
   assert.equal(users[0].surname, student.surname)
   const id = users[0].id
   await call('approve', { id })
@@ -116,4 +116,36 @@ test('TOTP только после подтверждения, повторны�
   await call('disable', { current }, 403, h)
   await call('disable', { current, code: codes[1] }, 200, h)
   assert.equal((await db.query('SELECT secret FROM accounts')).rows[0].secret, null)
+})
+test('Администратор управляет только учениками, ротация и очистка', async (t) => {
+  const { call, guest, sign, request, db, auth } = await lab(t)
+  const password = randomUUID()
+  for (const login of ['manager', 'tutor', 'student']) {
+    const { links } = (await call('create', { login, name: 'Тест' })).json()
+    await guest('recover', { key: links[0].key, password })
+  }
+  await call('rights', { id: 2, roles: ['Administrator'], permissions: ['users'], classes: [] })
+  await call('rights', { id: 3, roles: ['Teacher'], permissions: [], classes: [] })
+  const h = await sign({ login: 'manager', password })
+  await call('invite', { id: 3 }, 403, h)
+  await call('invite', { id: 1 }, 403, h)
+  await call('rights', { id: 4 }, 403, h)
+  await request(base + '/statistics', 'GET', undefined, h, 403)
+  await call('block', { id: 4 }, 200, h)
+  const users = async (headers: typeof auth) =>
+    (await request(base + '/account?section=users', 'GET', undefined, headers)).json().users
+  assert.deepEqual(
+    (await users(h)).map((u: any) => u.id),
+    [4],
+  )
+  const { rotate, prune } = await import('../src/users/maintenance.ts')
+  const path = process.env.BYTE_KEYS!
+  const key = randomBytes(32).toString('hex')
+  await writeFile(path, key + '\n' + (await (await import('node:fs/promises')).readFile(path, 'utf8')))
+  await rotate(db)
+  await writeFile(path, key)
+  assert.equal((await users(auth))[0].name, 'Тест')
+  await db.query("INSERT INTO events(stamp,action) VALUES(now()-interval '1 year','old')")
+  await prune(db, 30)
+  assert.equal((await db.query("SELECT FROM events WHERE action='old'")).rowCount, 0)
 })

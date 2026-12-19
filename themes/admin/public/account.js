@@ -37,6 +37,7 @@ if (byId('login')) {
 } else {
   const root = byId('account')
   const labels = {
+    home: 'Главная',
     users: 'Пользователи',
     rights: 'Роли и права доступа',
     stats: 'Статистика',
@@ -76,8 +77,7 @@ if (byId('login')) {
   const field = (key, title, value = '', type = 'text') =>
     `<label>${title}<input name="${key}" type="${type}" value="${escapeText(value)}"></label>`
   const save = '<button class="primary">Сохранить</button>'
-  let data,
-    section = ''
+  let section = ''
   const showResult = (text) => {
     byId('result').hidden = false
     byId('result').textContent = text
@@ -91,8 +91,18 @@ if (byId('login')) {
       b.setAttribute('aria-pressed', String(b.dataset.tab === tab))
     root.innerHTML = tab ? `<h1>${labels[tab]}</h1><pre class="surface" id="result" hidden></pre>` : ''
     if (!tab) return
-    const d = (data = await api('account'))
+    const d = await api('account?section=' + tab)
     if (section !== tab) return
+    if (tab === 'home') {
+      root.insertAdjacentHTML(
+        'beforeend',
+        `<div class="surface" id="overview"><h2>${escapeText(d.login)}</h2>
+ <p>${d.roles.map((role) => escapeText(roles[role] || role)).join(' · ')}</p>
+ <p>Активных сеансов — ${d.sessions.length}. Защита TOTP ${d.enabled ? 'включена' : 'отключена'}.</p>
+ <div class="tools"><button data-tab="security">Управление сеансами</button></div></div>
+ ${d.site ? `<div class="surface"><h2>${d.site.maintenance ? 'Регламентные работы' : 'Сайт работает'}</h2><p>Регистрация ${d.site.registration ? 'открыта' : 'закрыта'}.</p><div class="tools"><button data-tab="settings">Изменить настройки</button></div></div>` : ''}`,
+      )
+    }
     if (tab === 'users' || tab === 'rights') {
       if (tab === 'users')
         root.insertAdjacentHTML(
@@ -297,7 +307,8 @@ if (byId('login')) {
     .then((d) => {
       const menu = byId('sections')
       for (const tab of [
-        d.users && 'users',
+        'home',
+        d.manage && 'users',
         d.site && 'rights',
         d.statistics && 'stats',
         d.site && 'settings',
@@ -308,7 +319,8 @@ if (byId('login')) {
         button.textContent = labels[tab]
         button.dataset.tab = tab
         button.onclick = () => draw(tab).catch(fail)
-        menu.append(button)
+        if (tab === 'home') menu.prepend(button)
+        else menu.append(button)
       }
       if (byId('publication')) {
         for (const id of ['materials', 'comics'])

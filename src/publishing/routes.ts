@@ -64,7 +64,7 @@ export function migrated(app: FastifyInstance, { db, config }: Services) {
       }
       const r = (
         await db.query(
-          `SELECT sha256,owner_id FROM resources WHERE path=$1 AND ($2 OR owner_id IS NULL OR EXISTS(SELECT FROM materials WHERE file_id=owner_id AND status='published'))`,
+          `SELECT sha256,owner_id,(SELECT id FROM materials WHERE file_id=owner_id AND status='published' ORDER BY id LIMIT 1) AS card FROM resources WHERE path=$1 AND ($2 OR owner_id IS NULL OR EXISTS(SELECT FROM materials WHERE file_id=owner_id AND status='published'))`,
           [path, preview],
         )
       ).rows[0]
@@ -85,15 +85,8 @@ export function migrated(app: FastifyInstance, { db, config }: Services) {
       if (path.endsWith('.html')) {
         if (!preview) {
           if (entry) req.metric = { kind: path.startsWith('comics/') ? 'comic' : 'page', id: entry.id }
-          else if (r.owner_id && path.startsWith('comics/')) {
-            const card = (
-              await db.query(
-                "SELECT id FROM materials WHERE file_id=$1 AND status='published' ORDER BY id LIMIT 1",
-                [r.owner_id],
-              )
-            ).rows[0]
-            if (card) req.metric = { kind: 'comic', id: card.id }
-          } else req.metric = { kind: 'page', id: '' }
+          else if (r.card && path.startsWith('comics/')) req.metric = { kind: 'comic', id: r.card }
+          else req.metric = { kind: 'page', id: '' }
         }
         const hashes = Array.from(
           b.toString().matchAll(/<script>([\s\S]*?)<\/script>/g),

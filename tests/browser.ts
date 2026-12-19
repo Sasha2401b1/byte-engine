@@ -103,9 +103,10 @@ test('Chromium: публикация с русским PDF, фильтры, ск
   await capture('comics')
   await ctx.request('/')
   await ctx.db.query(
-    "INSERT INTO accounts(login,status) VALUES('demo-7','invited'); INSERT INTO memberships SELECT id,1,'Student' FROM accounts WHERE login='demo-7'",
+    "INSERT INTO accounts(login,status) VALUES('demo-7','active'); INSERT INTO memberships SELECT id,1,'Student' FROM accounts WHERE login='demo-7'",
   )
   for (const [tab, selector] of Object.entries({
+    home: '#overview',
     users: '#records article',
     rights: '#records article',
     stats: '#report table',

@@ -21,13 +21,17 @@ export async function actor(
   key: string,
   lock = false,
 ): Promise<Actor | undefined> {
+  if (lock)
+    await db.query(
+      'SELECT id FROM accounts JOIN sessions ON administrator=id WHERE digest=$1 FOR UPDATE OF accounts',
+      [key],
+    )
   return (
     await db.query(
       `SELECT a.id,
  ARRAY(SELECT role FROM memberships WHERE account=a.id AND site=1) roles,
  ARRAY(SELECT permission FROM grants WHERE account=a.id AND site=1) permissions
- FROM accounts a JOIN sessions s ON s.administrator=a.id WHERE s.digest=$1 AND s.expires_at>now() AND status='active'` +
-        (lock ? ' FOR UPDATE OF a' : ''),
+ FROM accounts a JOIN sessions s ON s.administrator=a.id WHERE s.digest=$1 AND s.expires_at>now() AND status='active'`,
       [key],
     )
   ).rows[0]

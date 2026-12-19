@@ -20,6 +20,10 @@ if not re.fullmatch(r'\w+_test', db) or not os.environ['PGHOST'].startswith('/')
     sys.exit('Только локальный тестовый кластер')
 if key.stat().st_mode & 0o077 or len(key.read_bytes().splitlines()[0]) < 32:
     sys.exit('Нужен закрытый файл с ключом от 32 символов')
+if os.getenv('BYTE_KEYS'):
+    profile_key = Path(os.environ['BYTE_KEYS']).resolve()
+    if profile_key.is_relative_to(storage) or profile_key.parent == archive.parent or profile_key == key:
+        sys.exit('Разделите ключи, архив и хранилище')
 if key.is_relative_to(storage) or key.parent == archive.parent or archive.is_relative_to(storage):
     sys.exit('Разделите ключ, архив и хранилище')
 if archive.is_relative_to(Path.cwd()) or storage.is_relative_to(Path.cwd()):
