@@ -27,7 +27,7 @@
 
 - **01 и 02.** Публикация, редактирование и каталог уроков. GET /admin2401/materials, POST /admin2401/materials и PUT /admin2401/materials/:id обслуживают панель. POST /admin2401/pdf принимает тело application/pdf, GET /admin2401/pdf/:id показывает загруженный файл. Публичные адреса — /, /index.html и /collection/:id.html. Параметр download=1 служит для скачивания PDF.
 - **03, 04 и 14.** [Пользователи и RBAC](USERS.md). Однократное создание в CLI. GET и POST /admin2401/login для входа, GET /admin2401 для панели, POST /admin2401/logout для отзыва сессии. Для изменяющих запросов панель передаёт X-CSRF-Token.
-- **11.** POST /admin2401/comics принимает application/zip. Предпросмотр через /admin2401/comics/:id. Опубликованный выпуск открывается из каталога в /comics-reader/:id. Каждый запрос фрагмента проверяет текущий статус.
+- **11.** [Сетевые профили API](NETWORK.md) отделены от редактора.  [Студия и настройки OpenAI](STUDIO.md) доступны владельцу по ADMIN_PATH/studio и ADMIN_PATH/studio/openai. POST /admin2401/comics принимает application/zip. Предпросмотр через /admin2401/comics/:id. Опубликованный выпуск открывается из каталога в /comics-reader/:id. Каждый запрос фрагмента проверяет текущий статус.
 - **12 и 13.** Хранится код языка. Поиск, фильтрация и закладки работают в браузере в теме byte-znaniy. Перевод интерфейса и серверный поисковый индекс не реализованы.
 
 В 0.2 добавлены POST /admin2401/step, POST /admin2401/previous/:id и GET /attachment/:id/:n. Владелец управляет вариантами, классами и упорядоченными вложениями. [Импорт](MIGRATION.md), сверка хранилища и [резервирование](BACKUP.md) выполняются через CLI.

@@ -57,6 +57,31 @@ test('Регистрация, подтверждение, права, отзыв
   const id = users[0].id
   await call('approve', { id })
   const h = await sign(student)
+  for (const path of [
+    '',
+    '/openai',
+    '/network',
+    '/network/list',
+    '/openai/config',
+    '/models',
+    '/list',
+    '/jobs/' + randomUUID(),
+    '/file/' + 'a'.repeat(64),
+  ])
+    await request(base + '/studio' + path, 'GET', undefined, h, 403)
+  for (const path of [
+    '/openai/config',
+    '/openai/disable',
+    '/network/openai',
+    '/network/drive/check',
+    '/network/xai/resume',
+    '/save',
+    '/jobs',
+    '/publish',
+    '/context',
+    '/prefs',
+  ])
+    await request(base + '/studio' + path, 'POST', {}, h, 403)
   await call('rights', { id }, 403, h)
   await call('invite', { id: 1 }, 403)
   await call('block', { id: 1 }, 403)

@@ -1,12 +1,12 @@
 import type { Files } from './files.ts'
-import type { Pool } from 'pg'
+import type { Pool, PoolClient } from 'pg'
 import { randomUUID } from 'node:crypto'
 import { transaction } from '../core/database.ts'
 import { Problem } from '../core/config.ts'
 import type { Card, Input } from './model.ts'
 
 const selectCards = `SELECT m.id,m.title,m.description,m.language,m.kind,m.status,m.file_id AS "fileId",
- m.revision,m.parent,m.trashed,l.section,
+ EXISTS(SELECT FROM studio_projects sp WHERE sp.material=m.id) AS studio, m.revision,m.parent,m.trashed,l.section,
  (SELECT json_agg(json_build_object('fileId',a.file_id,'label',a.label,'format',af.format) ORDER BY a.position)
  FROM attachments a JOIN files af ON af.id=a.file_id WHERE a.material_id=m.id) attachments,
  (SELECT coalesce(json_agg(json_build_object('subject',x.subject,'grade',x.grade,'lesson',x.number,'date',to_char(x.lesson_date,'YYYY-MM-DD'),'section',x.section) ORDER BY y.position),'[]')
@@ -42,7 +42,7 @@ export class Catalog {
     if (!result.rowCount) throw new Problem(404, 'Материал не найден')
     return result.rows[0]
   }
-  async save(data: Input, id?: string) {
+  async save(data: Input, id?: string, link?: (tx: PoolClient, key: string) => Promise<void>) {
     return transaction(this.db, async (tx) => {
       const old = id
         ? (await tx.query<Card>(selectCards + ' WHERE m.id=$1 FOR UPDATE OF m', [id])).rows[0]
@@ -145,6 +145,7 @@ export class Catalog {
           link.fileId,
           link.label,
         ])
+      await link?.(tx, key)
       return { id: key }
     })
   }

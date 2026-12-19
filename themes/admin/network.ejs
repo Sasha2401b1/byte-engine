@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="csrf" content="<%= csrf %>"><meta name="base" content="<%= base %>">
+<title>Сетевые подключения · BYTE</title>
+<link rel="stylesheet" href="<%= base %>/static/studio.css">
+<link rel="stylesheet" href="<%= base %>/static/openai.css">
+<script type="module" src="<%= base %>/static/network.js"></script></head>
+<body>
+<header><a href="<%= base %>">← Редакция</a><strong>BYTE <span>Настройки</span></strong><a href="<%= base %>/studio">К студии</a></header>
+<main><div><h1>Сетевые подключения</h1>
+<p>Профили задаёт администратор сервера. Проверка выполняется по сохранённым настройкам без генерации, в том числе при выключенной интеграции.</p>
+<small>Тайм-ауты указаны в секундах. Повторяются только безопасные запросы чтения. Для смены профиля сохраните выбор вручную.</small></div>
+<div id="notice" role="alert"></div></main>
+<template id="service">
+<section><h2></h2><p class="state"></p><small class="timing"></small>
+<form>
+<label class="row"><input type="checkbox" name="enabled"> Включить интеграцию</label>
+<div class="pair">
+<label>Серверный профиль<select name="profile"></select></label>
+<label>Установка соединения, с<input type="number" name="connect" min="1" max="60" required></label>
+<label>Ожидание ответа, с<input type="number" name="response" min="1" max="600" required></label>
+<label>Повторы GET от 0 до 3<input type="number" name="retries" min="0" max="3" required></label>
+</div>
+<div class="row"><button class="primary" type="submit">Сохранить</button><button type="button" class="check">Проверить</button><button type="button" class="resume" hidden>Продолжить очередь</button></div>
+<output role="status"></output>
+</form>
+<details><summary>Последние ошибки</summary><div class="history"></div></details>
+</section>
+</template>
+</body></html>

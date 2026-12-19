@@ -1,3 +1,4 @@
+import { Studio } from '../studio/module.ts'
 import { Statistics } from '../statistics/module.ts'
 import { Users } from '../users/module.ts'
 import { uploads } from './uploads.ts'
@@ -72,7 +73,7 @@ export async function build(config = settings(), db = connect()) {
   if (existsSync(resolve(views.root, 'public')))
     await app.register(serve, { root: resolve(views.root, 'public'), prefix: '/', decorateReply: false })
   uploads(app, config.storage)
-  const modules: Module[] = [new Users(), new Publishing(), new Comics()]
+  const modules: Module[] = [new Users(), new Publishing(), new Comics(), new Studio()]
   for (const mod of modules) await mod.register(app, services)
   return app
 }

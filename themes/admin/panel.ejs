@@ -3,7 +3,7 @@
 <header><div class="wrap bar"><%- include('brand') %><span>Редакция</span>
 <a href="/" target="_blank" rel="noopener">Каталог</a><button id="logout">Выйти</button></div></header>
 <main class="wrap">
-<nav id="sections"><% if(publish){ %><button id="materials" aria-pressed="true">Учебные материалы</button><button id="comics" aria-pressed="false">Комиксы</button><% } %></nav>
+<nav id="sections"><% if(owner){ %><a href="<%= base %>/studio">Студия комиксов</a><a href="<%= base %>/studio#chat">Чебурашица</a><a href="<%= base %>/studio/network">Настройки → Сетевые подключения</a><a href="<%= base %>/studio/openai">Настройки → Искусственный интеллект → OpenAI</a><% } %><% if(publish){ %><button id="materials" aria-pressed="true">Учебные материалы</button><button id="comics" aria-pressed="false">Комиксы</button><% } %></nav>
 <p id="message" role="status"></p>
 <div id="account"></div>
 <% if(publish){ %><div id="publication"><section id="library">

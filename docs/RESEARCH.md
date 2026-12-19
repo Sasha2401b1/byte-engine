@@ -79,3 +79,13 @@
 Для 0.3 проверены манифесты npm [csv-parse](https://www.npmjs.com/package/csv-parse/v/7.0.3), [otpauth](https://www.npmjs.com/package/otpauth/v/9.6.0), [@noble/hashes](https://www.npmjs.com/package/@noble/hashes), [qrcode-generator](https://www.npmjs.com/package/qrcode-generator/v/2.0.4). MIT допускает коммерческую поставку с уведомлениями и текстами лицензий. npm audit --omit=dev без известных уязвимостей на стенде. PostgreSQL 17.12 из Debian применён отдельно на стенде, в поставку не входит.
 
 Для сравнительного прогона отдельно запущен [Nginx из Debian](https://packages.debian.org/trixie/nginx) 1.26.3 с локальным конфигом. BSD-2-Clause ядра допускает коммерческое применение с сохранением уведомлений. Пакет и модули стенда в поставку движка не включены.
+
+## 2026-12-19 · Студия
+
+[yazl 3.3.1](https://github.com/thejoshwolfe/yazl) уже использовался в тестах, проверена MIT в установленном пакете. Для коммерческой поставки сохранить уведомление. [FFmpeg](https://ffmpeg.org/legal.html) вызывается отдельным процессом. Локальная сборка с libx264 использует GPL, при поставке бинарника проверить исходники, уведомления и патентные условия H.264. Движок не включает бинарник.
+
+Для запросов через штатный fetch изучены [Responses](https://developers.openai.com/api/docs/guides/text/), [создание и изменение изображений](https://developers.openai.com/api/docs/guides/image-generation/), [список моделей](https://developers.openai.com/api/reference/resources/models/methods/list/), [OAuth веб-приложения](https://developers.google.com/identity/protocols/oauth2/web-server) и [загрузка на Диск](https://developers.google.com/workspace/drive/api/guides/manage-uploads). SDK и код примеров в поставку не добавлялись. Перед подключением реальных данных проверить условия обработки, права на изображения и цены выбранного аккаунта.
+
+### 2026-12-19 · Клиент исходящих API
+
+Проверены npm-метаданные и LICENSE установленных [Undici 7.30.5](https://github.com/nodejs/undici/tree/v7.30.5) и [ipaddr.js 2.5.0](https://github.com/whitequark/ipaddr.js). Обе лицензии MIT допускают коммерческое распространение с сохранением уведомлений об авторских правах и текста лицензии. Undici предоставляет независимый Agent, ipaddr.js классифицирует адреса в DNS-ответах. Версии закреплены в package-lock.json.

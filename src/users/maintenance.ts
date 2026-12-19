@@ -21,6 +21,15 @@ export function rotate(db: Pool) {
     await c.query(
       'UPDATE accounts SET pending_secret=NULL,pending_until=NULL WHERE pending_secret IS NOT NULL',
     )
+    for (const row of (
+      await c.query(
+        'SELECT owner_id,drive_token FROM studio_preferences WHERE drive_token IS NOT NULL FOR UPDATE',
+      )
+    ).rows)
+      await c.query('UPDATE studio_preferences SET drive_token=$2 WHERE owner_id=$1', [
+        row.owner_id,
+        encrypt('drive' + row.owner_id, row.drive_token),
+      ])
     await event(c, null, 'Ротация ключей')
   })
 }

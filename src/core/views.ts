@@ -2,7 +2,10 @@ import type { Card } from '../publishing/model.ts'
 type Templates = {
   maintenance: { message: string }
   login: { csrf: string; registration: boolean }
-  panel: { csrf: string; publish: boolean }
+  panel: { csrf: string; publish: boolean; owner: boolean }
+  studio: { csrf: string }
+  openai: { csrf: string }
+  network: { csrf: string }
   catalog: { cards: Card[]; original: string; legacy: boolean }
   comic: {
     id: string
