@@ -1,3 +1,4 @@
+import { uploads } from './uploads.ts'
 import { Comics } from '../comics/module.ts'
 import Fastify from 'fastify'
 import cookie from '@fastify/cookie'
@@ -66,7 +67,9 @@ export async function build(config = settings(), db = connect()) {
   await app.register(serve, { root: resolve(admin.root, 'public'), prefix: '/panel/' })
   if (existsSync(resolve(views.root, 'public')))
     await app.register(serve, { root: resolve(views.root, 'public'), prefix: '/', decorateReply: false })
-  const modules: Module[] = [new Auth(), new Publishing(), new Comics()]
+  await new Auth().register(app, services)
+  uploads(app)
+  const modules: Module[] = [new Publishing(), new Comics()]
   for (const mod of modules) await mod.register(app, services)
   return app
 }

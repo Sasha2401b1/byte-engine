@@ -16,16 +16,20 @@ export class Comics implements Module {
       (_, body, done) => done(null, body),
     )
     let busy = false
-    app.post('/admin/comics', { bodyLimit: ZIP_LIMIT }, async (req) => {
-      if (!Buffer.isBuffer(req.body)) throw new Problem(415, 'Выберите ZIP')
-      if (busy) throw new Problem(429, 'Дождитесь окончания импорта')
-      busy = true
-      try {
-        return await importComic(db, config.storage, req.body)
-      } finally {
-        busy = false
-      }
-    })
+    app.post(
+      '/admin/comics',
+      { bodyLimit: ZIP_LIMIT, config: { upload: 'application/zip' } },
+      async (req) => {
+        if (!Buffer.isBuffer(req.body)) throw new Problem(415, 'Выберите ZIP')
+        if (busy) throw new Problem(429, 'Дождитесь окончания импорта')
+        busy = true
+        try {
+          return await importComic(db, config.storage, req.body)
+        } finally {
+          busy = false
+        }
+      },
+    )
     for (const preview of [true, false]) {
       const prefix = preview ? '/admin/comics/' : '/comics-reader/'
       app.get<{ Params: { id: string } }>(prefix + ':id', async (req, reply) => {

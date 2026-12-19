@@ -1,3 +1,4 @@
+import type { Files } from './files.ts'
 import type { Pool } from 'pg'
 import { randomUUID } from 'node:crypto'
 import { transaction } from '../core/database.ts'
@@ -12,7 +13,9 @@ const selectCards = `SELECT m.id,m.title,m.description,m.language,m.kind,m.statu
  JOIN material_types t ON t.id=m.kind JOIN files f ON f.id=m.file_id`
 export class Catalog {
   db: Pool
-  constructor(db: Pool) {
+  files: Files
+  constructor(db: Pool, files: Files) {
+    this.files = files
     this.db = db
   }
   async list(publicOnly: boolean) {
@@ -34,9 +37,12 @@ export class Catalog {
   }
   async save(data: Input, id?: string) {
     return transaction(this.db, async (tx) => {
-      const file = await tx.query('SELECT format FROM files WHERE id=$1 FOR UPDATE', [data.fileId])
+      const file = await tx.query('SELECT format,sha256,pages FROM files WHERE id=$1 FOR UPDATE', [
+        data.fileId,
+      ])
       if (file.rows[0]?.format !== (data.kind === 'c' ? 'comic' : 'pdf'))
         throw new Problem(400, 'Файл не соответствует типу материала')
+      if (data.status === 'published') await this.files.verify(data.fileId, file.rows[0])
       const lesson = await tx.query(
         `INSERT INTO lessons(subject,grade,number,lesson_date) VALUES($1,$2,$3,$4)
  ON CONFLICT(subject,grade,number,lesson_date) DO UPDATE SET grade=excluded.grade RETURNING id`,

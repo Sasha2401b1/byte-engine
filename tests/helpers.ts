@@ -88,6 +88,7 @@ export async function setup(t: TestContext, browser = false) {
     return { cookie, 'x-csrf-token': panel.body.match(/name="csrf" content="(.*?)"/)![1] }
   }
   return {
+    storage,
     request,
     login,
     restart,

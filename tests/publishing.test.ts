@@ -1,3 +1,5 @@
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fields, pdf, setup } from './helpers.ts'
@@ -37,6 +39,7 @@ test('PDF, черновик, публикация, дубли, темы, нов�
     request('/admin/pdf', 'POST', data, { ...headers, 'content-type': 'application/pdf' }, status)
   await upload(Buffer.alloc(PDF_LIMIT + 1), 413)
   await upload(Buffer.from('%PDF-1.4\ninvalid%%EOF'), 400)
+  await request('/admin/pdf', 'POST', pdf(), { ...headers, 'content-type': 'application/zip' }, 415)
   const blank = (await upload(pdf(''))).json()
   assert.equal(blank.suggestions.description, '')
   const first = (await upload(pdf())).json()
@@ -72,6 +75,10 @@ test('PDF, черновик, публикация, дубли, темы, нов�
   assert.deepEqual((await request(url)).rawPayload, pdf())
   const replacement = pdf('Replacement')
   const second = (await upload(replacement)).json()
+  await writeFile(join(ctx.storage, second.fileId), Buffer.from('damaged'))
+  await request(endpoint, 'PUT', { ...live, fileId: second.fileId, revision: 2 }, headers, 409)
+  assert.deepEqual((await request(url)).rawPayload, pdf())
+  await writeFile(join(ctx.storage, second.fileId), replacement)
   const updated = { ...live, title: 'Новая версия', fileId: second.fileId, revision: 2 }
   await request(endpoint, 'PUT', updated, headers)
   assert.deepEqual((await request(url)).rawPayload, replacement)
@@ -79,4 +86,49 @@ test('PDF, черновик, публикация, дубли, темы, нов�
   await request(endpoint, 'PUT', { ...updated, status: 'draft', revision: 3 }, headers)
   await request(url, 'GET', undefined, {}, 404)
   assert.ok(!(await request('/')).body.includes(id))
+})
+
+test('Два класса для карточки и две карточки для урока, отказ при потере файла', async (t) => {
+  const ctx = await setup(t)
+  const { login, request, db } = ctx
+  const headers = await login()
+  const file = (
+    await request('/admin/pdf', 'POST', pdf(), { ...headers, 'content-type': 'application/pdf' })
+  ).json()
+  const entry = { ...fields, fileId: file.fileId }
+  const a = (await request('/admin/materials', 'POST', entry, headers)).json()
+  const b = (
+    await request('/admin/materials', 'POST', { ...entry, title: 'Упражнения', kind: 'p' }, headers)
+  ).json()
+  const lesson = await db.query(
+    "INSERT INTO lessons(subject,grade,number) VALUES('it',8,1) RETURNING id",
+  )
+  await db.query('INSERT INTO lesson_materials VALUES ($1,$2,2)', [lesson.rows[0].id, a.id])
+  await request(
+    '/admin/materials/' + a.id,
+    'PUT',
+    { ...entry, status: 'published', revision: 1 },
+    headers,
+  )
+  assert.equal(
+    (await db.query('SELECT * FROM lesson_materials WHERE material_id=$1', [a.id])).rowCount,
+    2,
+  )
+  assert.equal((await db.query('SELECT DISTINCT file_id FROM materials')).rowCount, 1)
+  assert.equal(
+    (
+      await db.query(
+        'SELECT DISTINCT material_id FROM lesson_materials WHERE lesson_id IN (SELECT lesson_id FROM lesson_materials GROUP BY lesson_id HAVING count(*)=2)',
+      )
+    ).rowCount,
+    2,
+  )
+  await writeFile(join(ctx.storage, file.fileId), Buffer.alloc(0))
+  await request(
+    '/admin/materials/' + b.id,
+    'PUT',
+    { ...entry, status: 'published', revision: 1 },
+    headers,
+    409,
+  )
 })

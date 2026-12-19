@@ -1,3 +1,16 @@
+import type { Card } from '../publishing/model.ts'
+type Templates = {
+  login: { csrf: string }
+  panel: { csrf: string }
+  catalog: { cards: Card[]; original: string; legacy: boolean }
+  comic: {
+    id: string
+    title: string
+    pages: { number: number; width: number; height: number }[]
+    preview: boolean
+    prefix: string
+  }
+}
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import ejs from 'ejs'
@@ -12,7 +25,7 @@ export class Views {
       .parse(JSON.parse(readFileSync(resolve(this.root, 'theme.json'), 'utf8')))
     this.title = manifest.name
   }
-  render(name: string, data: object) {
+  render<K extends keyof Templates>(name: K, data: Templates[K]) {
     const override = resolve(this.root, name + '.ejs')
     const path = existsSync(override) ? override : resolve('src/publishing/views', name + '.ejs')
     return ejs.renderFile(

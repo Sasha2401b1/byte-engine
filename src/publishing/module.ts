@@ -12,14 +12,14 @@ import { PDF_LIMIT } from './pdf.ts'
 
 export class Publishing implements Module {
   async register(app: FastifyInstance, { db, config, views }: Services) {
-    const catalog = new Catalog(db)
     const storage = new Files(db, config.storage)
+    const catalog = new Catalog(db, storage)
     app.addContentTypeParser(
       'application/pdf',
       { parseAs: 'buffer', bodyLimit: PDF_LIMIT },
       (_, body, done) => done(null, body),
     )
-    app.post('/admin/pdf', { bodyLimit: PDF_LIMIT }, (req) => {
+    app.post('/admin/pdf', { bodyLimit: PDF_LIMIT, config: { upload: 'application/pdf' } }, (req) => {
       if (!Buffer.isBuffer(req.body)) throw new Problem(415, 'Выберите PDF')
       return storage.pdf(req.body)
     })
